@@ -1,0 +1,29 @@
+{
+  "name": "node-router",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "node web/build.js",
+    "prestart": "npm run build",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "pretest": "npm run build",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@simplewebauthn/browser": "^13.2.2",
+    "@simplewebauthn/server": "^13.2.2",
+    "express": "^5.1.0",
+    "flag-icons": "^7.8.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "ssh2": "^1.17.0",
+    "undici": "^7.16.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,12 @@
+services:
+  panel:
+    ports: !reset []
+    networks:
+      caddy-proxy:
+        aliases:
+          - node-router
+
+networks:
+  caddy-proxy:
+    external: true
+    name: ${CADDY_NETWORK:-caddy}

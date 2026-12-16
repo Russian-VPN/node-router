@@ -1,0 +1,13 @@
+{$PANEL_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+
+	handle /inference/* {
+		reverse_proxy panel:3001 {
+			flush_interval 100ms
+		}
+	}
+
+	handle {
+		reverse_proxy panel:3001
+	}
+}
