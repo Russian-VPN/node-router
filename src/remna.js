@@ -8,6 +8,7 @@ import { exec } from './remote.js';
 import { scriptDecoys } from './decoys.js';
 
 const busy = new Set();
+export const nodeOperationInProgress = id => busy.has(id);
 const defaultTransportPort = 9000;
 const usesTransport = node => ['self-sni', 'websocket'].includes(node.mode);
 function pageTemplate(value = 'status') {

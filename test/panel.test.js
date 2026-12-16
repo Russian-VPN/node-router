@@ -753,6 +753,35 @@ test('account removal waits for managed nodes to stop and only removes that acco
   }
 });
 
+test('the standard removal deletes an unavailable account and its local data', async () => {
+  const { accounts, deployments, nodes, remnaNodes, accountApiLogs, recordAccountApiLog } = await import('../src/store.js');
+  const { removeAccount } = await import('../src/lifecycle.js');
+  const id = 'closed-account-removal';
+  const node = { id: 'blocked-node-removal', accountId: id, status: 'delete_failed', instanceId: 'external-vps',
+    step: 'Vultr: HTTP 401 — This account is currently closed.' };
+  accounts.set(id, { id, provider: 'vultr', statusSnapshot: { status: 'online', updatedAt: 10 } });
+  deployments.set(node.id, { ...node, logs: [{ time: 5, message: node.step }] });
+  try {
+    assert.throws(() => removeAccount(id), { status: 409 });
+    accounts.set(id, { id, provider: 'vultr', statusSnapshot: { status: 'error', error: node.step } });
+    deployments.set(node.id, node);
+    nodes.set(node.id, { id: node.id, deploymentId: node.id });
+    remnaNodes.set(node.id, { id: node.id, deploymentId: node.id });
+    recordAccountApiLog(id, { status: 401 });
+    removeAccount(id);
+    assert.equal(accounts.get(id), null);
+    assert.equal(deployments.get(node.id), null);
+    assert.equal(nodes.get(node.id), null);
+    assert.equal(remnaNodes.get(node.id), null);
+    assert.deepEqual(accountApiLogs(id), []);
+  } finally {
+    deployments.delete(node.id);
+    nodes.delete(node.id);
+    remnaNodes.delete(node.id);
+    accounts.delete(id);
+  }
+});
+
 test('permanent removal deletes stopped cards and notes while preserving running nodes', async () => {
   const { deployments, config } = await import('../src/store.js');
   const { removeDeployment } = await import('../src/lifecycle.js');

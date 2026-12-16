@@ -55,12 +55,12 @@ export function Accounts({ addDeployment, editNote, deploymentsChanged }) {
           <Action onClick={() => setEditor(a)}>{a.hasProxy ? 'Изменить прокси' : 'Назначить прокси'}</Action>
           {a.hasProxy && <Action onClick={async () => { if (await ask(`Отключить прокси для «${a.name}»?`)) { await api(path(a.id), 'PATCH', { proxy:'' }); await refresh(); } }}>Отключить прокси</Action>}
           <Action onClick={() => addDeployment(a.id)}>Развернуть на этом аккаунте</Action>
-          <Action className="danger" onClick={async () => {
-            if (!await ask(`Удалить аккаунт «${a.name}» и его карточки из панели? Серверы у провайдера останутся. Ноды, созданные через панель, нужно предварительно выключить.`)) return;
-            await api(path(a.id), 'DELETE', { confirm:true });
-            await refresh();
-            await deploymentsChanged();
-          }}>Удалить аккаунт</Action>
+           <Action className="danger" onClick={async () => {
+             if (!await ask(`Удалить аккаунт «${a.name}», его карточки и журналы из панели? Это не удалит VPS у провайдера: они могут продолжить тарифицироваться.`)) return;
+             await api(path(a.id), 'DELETE', { confirm:true });
+             await refresh();
+             await deploymentsChanged();
+           }}>Удалить аккаунт</Action>
         </div>
         {a.instancesKnown && <h2>Инстансы ({a.instances.length})</h2>}
         {(a.instances || []).map(i => <div className="stack instance" key={i.id}>

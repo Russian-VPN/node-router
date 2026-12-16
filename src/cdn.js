@@ -7,6 +7,7 @@ import { exec } from './remote.js';
 import { scriptDecoys } from './decoys.js';
 
 const busy = new Set();
+export const nodeOperationInProgress = id => busy.has(id);
 const hostKeyAlgorithms = ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'rsa-sha2-512', 'rsa-sha2-256'];
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 const escapeHtml = value => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -377,7 +378,7 @@ async function reconcileNode(id) {
   const isCurrent = () => {
     const latest = nodes.get(id);
     const deployment = latest?.deploymentId ? deployments.get(latest.deploymentId) : null;
-    return latest?.enabled && latest.revision === node.revision && !deployment?.deleteRequested && deployment?.status !== 'deleting';
+    return latest?.enabled && latest.revision === node.revision && !deployment?.deleteRequested && !['deleting', 'delete_failed'].includes(deployment?.status);
   };
   const patch = changes => {
     if (isCurrent()) nodes.set(id, { ...nodes.get(id), ...changes });

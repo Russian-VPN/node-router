@@ -79,6 +79,7 @@ export function deleteAccountData(accountId) {
   try {
     for (const d of deployments.all().filter(d => d.accountId === accountId)) {
       config.delete(`deployment:${d.id}`);
+      nodes.delete(d.id);
       remnaNodes.delete(d.id);
       deployments.delete(d.id);
     }

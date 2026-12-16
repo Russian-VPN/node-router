@@ -3,8 +3,8 @@ import { accounts, box, config, deleteAccountData, deployments, nodeHealthInterv
 import { ApiError, cloudLabel, cloudProvider, compatibility, modelContext, resolveModel } from './providers.js';
 import { cloudAvailability, cloudInstanceLabel, cloudRegions, cloudUbuntu, createCloudInstance, deleteCloudInstance, deploymentPlans, findCloudInstance, getCloudInstance } from './cloud.js';
 import { cdnUserData, provisionRemote, remoteKeys, remoteLogs, switchRemoteModel, userData } from './remote.js';
-import { attachDeployment, nodeSettings, routes } from './cdn.js';
-import { attachCloudDeployment, deploymentSettings as remnaSettings } from './remna.js';
+import { attachDeployment, nodeOperationInProgress as cdnBusy, nodeSettings, routes } from './cdn.js';
+import { attachCloudDeployment, deploymentSettings as remnaSettings, nodeOperationInProgress as remnaBusy } from './remna.js';
 
 export const IDLE_MS = 60 * 60 * 1000;
 const provisionMs = Number(process.env.PROVISION_MINUTES || 60) * 60000;
@@ -25,12 +25,24 @@ export function deploymentById(id) {
 }
 
 export function removeAccount(id) {
-  accountById(id);
+  const account = accountById(id);
   const related = deployments.all().filter(d => d.accountId === id);
-  if (related.some(d => !['deleted', 'create_failed'].includes(d.status) || busy.has(d.id) || active.has(d.id))) {
+  if (related.some(d => busy.has(d.id) || active.has(d.id) || cdnBusy(d.id) || remnaBusy(d.id))) {
+    throw new ApiError(409, 'Дождитесь завершения текущих операций с нодами и повторите удаление');
+  }
+  if (!accountUnavailable(account, related) && related.some(d => !['deleted', 'create_failed'].includes(d.status))) {
     throw new ApiError(409, 'Сначала выключите все ноды этого аккаунта, созданные через панель, и дождитесь завершения операций. Внешние инстансы выключать не требуется.');
   }
   deleteAccountData(id);
+}
+
+function accountUnavailable(account, related) {
+  const snapshot = account.statusSnapshot;
+  const accessDenied = /(?:Vultr|Linode): HTTP (?:401|403)\b/i;
+  if (snapshot?.status === 'closed' || (snapshot?.status === 'error' &&
+    (accessDenied.test(snapshot.error ?? '') || /(?:Vultr|Linode): запрос не завершён/i.test(snapshot.error ?? '')))) return true;
+  return related.some(d => d.status === 'delete_failed' && accessDenied.test(d.step ?? '') &&
+    (snapshot?.status !== 'online' || d.logs?.at(-1)?.time > snapshot.updatedAt));
 }
 
 export function deploymentView(d) {
