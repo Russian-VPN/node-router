@@ -214,7 +214,7 @@ export async function regionAvailability(account, region, options) {
   });
 }
 
-function billingNumber(value) {
+export function billingNumber(value) {
   if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
@@ -234,9 +234,11 @@ export function accountRunway(account, instances, plans) {
   });
   const unknownRates = rates.filter(rate => rate === null).length;
   const hourlyCost = rates.reduce((sum, rate) => sum + (rate ?? 0), 0);
-  // Vultr records payments as negative entries and invoices as positive entries.
+  // A negative balance is a cash credit. Promotional credit cannot pay an old invoice.
+  const promoCredit = billingNumber(account?.promoCreditForInstances) ?? 0;
+  const availableCredit = promoCredit > 0 ? Math.max(0, -balance) + promoCredit : -balance;
   const estimatedCredit = balance !== null && pendingCharges !== null
-    ? Math.round(Math.max(0, -balance - pendingCharges) * 100) / 100
+    ? Math.round(Math.max(0, availableCredit - pendingCharges) * 100) / 100
     : null;
   return { balance, pendingCharges, prepayment, hourlyCost, unknownRates, estimatedCredit,
     hours: estimatedCredit !== null && hourlyCost > 0 && !unknownRates ? estimatedCredit / hourlyCost : null };

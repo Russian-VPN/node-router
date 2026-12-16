@@ -88,7 +88,8 @@ async function updateAccountStatus(account) {
       const snapshot = latest.statusSnapshot || {};
       const hours = estimatedCredit !== null && snapshot.hourlyCost > 0 && !snapshot.unknownRates
         ? estimatedCredit / snapshot.hourlyCost : null;
-      return { statusSnapshot: { ...snapshot, status: 'online', balance, pendingCharges, prepayment, estimatedCredit, hours, updatedAt: Date.now() } };
+      return { statusSnapshot: { ...snapshot, status: 'online', balance, pendingCharges, prepayment, estimatedCredit, hours,
+        promoCredit: billing.promoCredit ?? null, promoCreditForInstances: billing.promoCreditForInstances ?? null, updatedAt: Date.now() } };
     });
   });
   const resources = updateAccountResources(account);

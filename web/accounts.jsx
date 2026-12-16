@@ -47,6 +47,7 @@ export function Accounts({ addDeployment, editNote, deploymentsChanged }) {
           </div>
         </div>
         <p title={`Баланс по API ${a.providerLabel}: ${money(a.balance)}`}>Остаток кредита: {money(a.estimatedCredit)} · Не выставлено: {money(a.pendingCharges)}</p>
+        {a.provider === 'linode' && Number.isFinite(a.promoCredit) && <p>Остаток бонусов: {money(a.promoCredit)} · На VPS в этом месяце: {money(a.promoCreditForInstances)}</p>}
         {a.updatedAt && <p className="meta">Данные на {date(a.updatedAt)}</p>}
         {a.instancesKnown && <p className="meta">{a.unknownRates ? `Тариф неизвестен для ${a.unknownRates} инстансов` : `Расход: ${money(a.hourlyCost, 4)}/ч`} · Запас работы: {runway}</p>}
         {a.hasProxy && <div className="proxy-location"><Flag country={a.proxyCountry?.code} label={a.proxyCountry?.name} />{a.proxyType} · {a.proxyCountry?.name || 'страна неизвестна'}</div>}

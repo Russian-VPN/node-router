@@ -1,5 +1,5 @@
 import { isIPv4 } from 'node:net';
-import { ApiError, cloudLabel, cloudProvider, gpuPlans, linode, linodeList, regionAvailability, vultr, vultrCatalogCache, vultrList } from './providers.js';
+import { ApiError, billingNumber, cloudLabel, cloudProvider, gpuPlans, linode, linodeList, regionAvailability, vultr, vultrCatalogCache, vultrList } from './providers.js';
 
 const ubuntuImage = 'linode/ubuntu24.04';
 const isLinode = account => cloudProvider(account) === 'linode';
@@ -22,7 +22,22 @@ export function cloudProfile(account, options) {
 export function cloudBilling(account, response) {
   if (!isLinode(account)) return response?.account;
   if (!response || !Object.hasOwn(response, 'balance')) return null;
-  return { balance: response.balance, pending_charges: response.balance_uninvoiced };
+  const billing = { balance: response.balance, pending_charges: response.balance_uninvoiced };
+  if (!Array.isArray(response.active_promotions)) return billing;
+
+  let promoCredit = 0;
+  let promoCreditForInstances = 0;
+  for (const promotion of response.active_promotions) {
+    const expiresAt = promotion?.expire_dt;
+    if (typeof expiresAt === 'string' && Date.parse(expiresAt.replace(/(T\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/, '$1Z')) <= Date.now()) continue;
+    const remaining = billingNumber(promotion?.credit_remaining);
+    if (remaining === null || remaining <= 0) continue;
+    promoCredit += remaining;
+    if (!['all', 'linode'].includes(promotion.service_type)) continue;
+    const monthly = billingNumber(promotion.this_month_credit_remaining);
+    if (monthly !== null) promoCreditForInstances += Math.max(0, Math.min(remaining, monthly));
+  }
+  return { ...billing, promoCredit, promoCreditForInstances };
 }
 
 export async function cloudRegions(account) {

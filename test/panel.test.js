@@ -207,6 +207,25 @@ test('billing estimates runway from signed balance, unbilled charges and regiona
   assert.equal(accountRunway(account, instances, []).hours, null);
 });
 
+test('Linode shows remaining bonuses and uses only eligible monthly credit for VPS runway', async () => {
+  const { cloudBilling } = await import('../src/cloud.js');
+  const { accountRunway } = await import('../src/providers.js');
+  const account = { provider: 'linode' };
+  const profile = { balance: -5, balance_uninvoiced: 2, active_promotions: [
+    { service_type: 'all', credit_remaining: '50.00', this_month_credit_remaining: '10.00' },
+    { service_type: 'linode', credit_remaining: '2.00', this_month_credit_remaining: '3.00' },
+    { service_type: 'objectstorage', credit_remaining: '8.00', this_month_credit_remaining: '8.00' },
+    { service_type: 'all', credit_remaining: '99.00', this_month_credit_remaining: '99.00', expire_dt: '2000-01-01T00:00:00' },
+  ] };
+  const billing = cloudBilling(account, profile);
+  assert.equal(billing.promoCredit, 60);
+  assert.equal(billing.promoCreditForInstances, 12);
+  const runway = accountRunway(billing, [{ plan: 'test' }], [{ id: 'test', hourly_cost: 0.5 }]);
+  assert.equal(runway.estimatedCredit, 15);
+  assert.equal(runway.hours, 30);
+  assert.equal(cloudBilling(account, { balance: 0, balance_uninvoiced: 0 }).promoCredit, undefined);
+});
+
 test('context selection accounts for VRAM and writes the limit into both model sources', async () => {
   const { modelContext } = await import('../src/providers.js');
   const { modelScript } = await import('../src/remote.js');
