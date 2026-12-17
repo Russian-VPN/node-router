@@ -1,3 +1,4 @@
+import { parseSshAddress } from './ssh-address.js';
 import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 
 const DialogContext = createContext(null);
@@ -147,22 +148,24 @@ export const JsonPreview = ({ src, title }) => <iframe title={title} sandbox="" 
 export const ConsoleLink = ({ account, instance, provider }) => <a className="button" href={`/api/accounts/${enc(account)}/console/${enc(instance)}`} target="_blank" rel="noreferrer">{provider === 'linode' ? 'Cloud Manager' : 'KVM-консоль'}</a>;
 
 export async function withFingerprint(data, ask) {
-  const fingerprint = data.fingerprint?.trim();
-  const host = data.host.trim();
-  if (fingerprint) return { ...data, host, fingerprint };
-  const result = await api('/cdn/ssh-fingerprint', 'POST', { host, sshPort: data.sshPort });
-  if (!await ask(`Доверять SSH-ключу ${host}:${data.sshPort}?\n\n${result.fingerprint}`, 'Отпечаток SSH-ключа')) return null;
-  return { ...data, host, fingerprint: result.fingerprint };
+  const { host, sshPort } = parseSshAddress(data.host);
+  const result = await api('/cdn/ssh-fingerprint', 'POST', { host, sshPort });
+  if (!await ask(`Сверьте отпечаток с данными провайдера. Доверять SSH-ключу ${host}:${sshPort}?\n\n${result.fingerprint}`, 'Отпечаток SSH-ключа')) return null;
+  return { ...data, host, sshPort, authType: 'password', fingerprint: result.fingerprint };
 }
 
-export function SshFields({ passphrase = false }) {
-  const [type, setType] = useState('password');
+export function SshFields({ inventory = false, host, port }) {
+  const [warning, setWarning] = useState('');
+  function checkPassword(event) {
+    const field = event.currentTarget;
+    const invalid = /-----BEGIN [^-]*PRIVATE KEY-----|PuTTY-User-Key-File-/i.test(field.value);
+    if (invalid) field.value = '';
+    setWarning(invalid ? 'Введите пароль SSH. Приватные ключи не принимаются.' : '');
+  }
   return <div className="stack">
-    <div className="cols"><label>IP / хост SSH<input name="host" required /></label><label>Порт SSH<input name="sshPort" type="number" defaultValue="22" min="1" max="65535" required /></label></div>
-    <div className="cols"><label>Логин<input name="login" defaultValue="root" required /></label><label>Способ входа<select name="authType" value={type} onChange={e => setType(e.target.value)}><option value="password">Пароль</option><option value="key">Приватный SSH-ключ</option></select></label></div>
-    {type === 'key' ? <label>Приватный ключ<textarea name="credential" rows="4" autoComplete="off" required /></label> : <label>Пароль<input name="credential" type="password" autoComplete="new-password" required /></label>}
-    {type === 'key' && passphrase && <label>Парольная фраза ключа<input name="passphrase" type="password" autoComplete="new-password" /></label>}
-    <details><summary>Указать известный отпечаток SSH вручную</summary><label>Отпечаток ключа<input name="fingerprint" placeholder="SHA256:…" /></label></details>
-    <p>Ubuntu 24.04, root или sudo без пароля.</p>
+    <label>Адрес SSH<input name="host" placeholder="192.0.2.10 или 192.0.2.10:2222" defaultValue={host && port && Number(port) !== 22 ? host + ':' + port : host} required /><small>Если порт не указан, используется 22.</small></label>
+    <div className="cols"><label>Логин<input name="login" defaultValue={inventory ? "" : "root"} required /></label><label>Пароль<input name="credential" type="password" autoComplete="new-password" onChange={checkPassword} required /></label></div>
+    {warning && <p className="dialog-error" role="alert">{warning}</p>}
+    {!inventory && <p>Ubuntu 24.04, root или sudo без пароля.</p>}
   </div>;
 }

@@ -70,7 +70,7 @@ export function settings(input) {
     throw new ApiError(400, 'Укажите пароль или приватный SSH-ключ');
   }
   return { ...deploymentSettings(input, sshPort), host, login, fingerprint, sshPort,
-    ...(authType === 'key' ? { privateKey: box.seal(credential) } : { password: box.seal(credential) }),
+    ...(authType === 'key' ? { privateKey: box.seal(credential), passphrase: input.passphrase ? box.seal(input.passphrase) : null } : { password: box.seal(credential) }),
   };
 }
 
@@ -240,7 +240,7 @@ export function connect(node) {
     client.once('close', () => reject(new Error('SSH-соединение закрыто')));
     client.once('ready', () => resolve(client));
     client.connect({ host: node.host, port: node.sshPort, username: node.login,
-      ...(node.password ? { password: box.open(node.password) } : { privateKey: box.open(node.privateKey) }),
+      ...(node.password ? { password: box.open(node.password) } : { privateKey: box.open(node.privateKey), passphrase: node.passphrase ? box.open(node.passphrase) : undefined }),
       readyTimeout: 12000,
       algorithms: { serverHostKey: ['ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'rsa-sha2-512', 'rsa-sha2-256'] },
       hostVerifier: key => 'SHA256:' + createHash('sha256').update(key).digest('base64').replace(/=+$/, '') === node.fingerprint,

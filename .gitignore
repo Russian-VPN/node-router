@@ -2,3 +2,6 @@
 node_modules/
 data/
 private/assets/
+
+.venv/
+__pycache__/

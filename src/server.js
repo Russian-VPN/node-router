@@ -14,6 +14,8 @@ import * as remna from './remna.js';
 import { diagnose, applyDiagnosticFix } from './diagnostics.js';
 import { healthSettings, saveHealthSettings, startHealthWorker } from './health.js';
 
+import { inventoryRoutes, startInventory, installationInput } from './inventory.js';
+
 const app = express();
 app.disable('x-powered-by');
 app.use((_req, res, next) => {
@@ -32,6 +34,7 @@ authenticationRoutes(app);
 
 const api = express.Router();
 app.use('/api', auth, api);
+inventoryRoutes(api);
 
 function text(value, label, limit) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > limit) throw new ApiError(400, `Проверьте поле «${label}»`);
@@ -220,7 +223,7 @@ api.get('/remnawave/nodes/:id/preview', (req, res) => {
   res.set('X-Frame-Options', 'SAMEORIGIN');
   res.type('html').send(remna.statusPage(node));
 });
-api.post('/remnawave/nodes', (req, res) => res.status(202).json(remna.add(req.body || {})));
+api.post('/remnawave/nodes', async (req, res) => res.status(202).json(remna.add(await installationInput(req.body || {}))));
 api.put('/remnawave/nodes/:id/page', async (req, res) => res.json(await remna.updatePage(req.params.id, req.body?.template)));
 api.post('/remnawave/nodes/:id/retry', (req, res) => res.status(202).json(remna.retry(req.params.id)));
 api.post('/remnawave/nodes/:id/verify-domain', async (req, res) => res.json(await remna.verifyDomain(req.params.id)));
@@ -230,7 +233,7 @@ api.post('/cdn/ssh-fingerprint', async (req, res) => {
   const fingerprint = await probeNodeFingerprint(req.body || {});
   res.json({ fingerprint });
 });
-api.post('/cdn/nodes', async (req, res) => res.status(201).json(await addManualNode(req.body || {})));
+api.post('/cdn/nodes', async (req, res) => res.status(201).json(await addManualNode(await installationInput(req.body || {}))));
 api.patch('/cdn/nodes/:id', (req, res) => res.json(editNode(req.params.id, req.body || {})));
 api.post('/cdn/nodes/:id/containers/:action', async (req, res) => {
   if (!['start', 'stop'].includes(req.params.action)) throw new ApiError(404, 'Команда не найдена');
@@ -485,6 +488,7 @@ app.use((error, _req, res, _next) => {
 
 const server = app.listen(Number(process.env.PORT || 3001), process.env.BIND_HOST || '127.0.0.1', () => {
   console.log(`Node Router: ${origin.origin}`);
+  startInventory();
   startWorker();
   startCdnWorker();
   remna.startWorker();

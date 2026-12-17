@@ -6,3 +6,6 @@ node_modules
 npm-debug.log
 private/assets
 test
+
+.venv
+__pycache__
