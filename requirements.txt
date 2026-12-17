@@ -1,0 +1,5 @@
+asyncssh==2.24.2
+cffi==2.1.1
+cryptography==51.0.1
+pycparser==3.12
+typing-extensions==4.16.0

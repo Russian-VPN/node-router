@@ -46,10 +46,15 @@ function RouteEditor({ initial, reload, revision: initialRevision }) {
   </Card>;
 }
 
-export function Cdn({ showDetails }) {
+async function confirmSetup(target, values, ask) {
+  if (!await ask(`Настроить ${target.name} (${target.host}:${target.sshPort})? Установщик может менять пакеты, контейнеры и правила сети. Для управления сервисом сохранится отдельная копия доступа SSH.`, 'Разрешить изменения на сервере?')) return null;
+  return { ...values, serverId: target.id, confirmInstall: true };
+}
+
+export function Cdn({ showDetails, target, back }) {
   const { ask } = useDialogs();
   const { data, reload, error, setError } = useNodes('/cdn');
-  const [editing, setEditing] = useState(null);
+  const [editing, setEditing] = useState(target ? 'new' : null);
   const [reuseCaddy, setReuseCaddy] = useState(false);
   const [logNodeId, setLogNodeId] = useState(null);
   const [routeVersion, setRouteVersion] = useState(0);
@@ -63,7 +68,7 @@ export function Cdn({ showDetails }) {
       values.reuseCaddy = reuseCaddy;
     }
     if (editing === 'new') {
-      const connection = await withFingerprint(values, ask);
+      const connection = target ? await confirmSetup(target, values, ask) : await withFingerprint(values, ask);
       if (!connection) return;
       await api('/cdn/nodes', 'POST', connection);
     } else await api(`/cdn/nodes/${enc(editing.id)}`, 'PATCH', values);
@@ -71,7 +76,7 @@ export function Cdn({ showDetails }) {
     await reload();
   }
   return <section className="page">
-    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Серверы / CDN</h1><p>HAProxy, домены, маршруты и резервные страницы.</p></div><Action className="primary" onClick={() => openSettings('new')}>+ Добавить сервер</Action></header>
+    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Серверы / CDN</h1><p>HAProxy, домены, маршруты и резервные страницы.</p></div><Action className="primary" onClick={back}>К серверам</Action></header>
     {error && <p className="bad" role="alert">{error}</p>}
     {data && <RouteEditor key={routeVersion} initial={data.routes} revision={data.revision} reload={async () => { await reload(); setRouteVersion(n => n + 1); }} />}
     <div className="section-heading"><h2>Серверы</h2><Action onClick={async () => { await reload(); setRouteVersion(n => n + 1); }} onError={setError}>Обновить</Action></div>
@@ -103,10 +108,10 @@ export function Cdn({ showDetails }) {
       </Card>;
     }) : <p className="empty">Добавьте сервер по SSH или создайте ноду в разделе «Развёртывания».</p>}</div>
     {logNode && <CdnLog key={logNode.id} node={logNode} close={() => setLogNodeId(null)} />}
-    {editing && <Modal title={editing === 'new' ? 'Добавить сервер по SSH' : 'Настройки сервера'} close={() => setEditing(null)}>
+    {editing && <Modal title={editing === 'new' ? (target ? 'HAProxy · ' + target.name : 'Добавить сервер по SSH') : 'Настройки сервера'} close={() => target && editing === 'new' ? back() : setEditing(null)}>
       <Form onSave={save}>
-        <label>Название<input name="name" maxLength="120" required defaultValue={editing.name} /></label>
-        {editing === 'new' && <SshFields passphrase />}
+        <label>Название<input name="name" maxLength="120" required defaultValue={editing.name || target?.name} /></label>
+        {editing === 'new' && (target ? <p>{target.host} · Ubuntu 24.04 · требуется root или sudo</p> : <SshFields />)}
         <div className="cols"><label>Домен заглушки<input name="domain" required defaultValue={editing.domain} /></label><label>Порт HAProxy<input type="number" name="listenPort" min="1" max="65535" required defaultValue={editing.listenPort ?? 443} /></label></div>
         <label className="check"><input type="checkbox" checked={reuseCaddy} onChange={event => setReuseCaddy(event.target.checked)} disabled={Boolean(editing.appliedRevision) || editing.status === 'installing'} /> Использовать существующий Caddy на 127.0.0.1:8443</label>
         {reuseCaddy ? <p className="meta">Заглушку обслуживает существующий Caddy. Страница меняется в его настройках на сервере.</p> : <>
@@ -189,13 +194,13 @@ function HaproxyLog({ path }) {
   </>;
 }
 
-export function Remnawave({ showDetails }) {
+export function Remnawave({ showDetails, target, back }) {
   const { ask } = useDialogs();
   const { data, error, reload, setError } = useNodes('/remnawave');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(Boolean(target));
   const [editingPage, setEditingPage] = useState(null);
   async function save(values, fields) {
-    const connection = await withFingerprint(values, ask);
+    const connection = target ? await confirmSetup(target, values, ask) : await withFingerprint(values, ask);
     if (!connection) return;
     await api('/remnawave/nodes', 'POST', { ...connection, secretKey:values.secretKey.trim(), mode: values.remnaMode, domain: values.remnaDomain,
       protectSsh:fields.has('protectSsh'), optimizeTcp:fields.has('optimizeTcp'), runContainer:fields.has('runContainer') });
@@ -203,7 +208,7 @@ export function Remnawave({ showDetails }) {
     await reload();
   }
   return <section className="page">
-    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Remnawave</h1><p>Установка и управление нодами Remnawave.</p></div><Action className="primary" onClick={() => setAdding(true)}>+ Добавить ноду</Action></header>
+    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Remnawave</h1><p>Установка и управление нодами Remnawave.</p></div><Action className="primary" onClick={back}>К серверам</Action></header>
     <div className="section-heading"><h2>Ноды Remnawave</h2><Action onClick={reload} onError={setError}>Обновить</Action></div>
     {error && <p className="bad" role="alert">{error}</p>}
     <div className="stack">{data?.nodes.length ? data.nodes.map(node => {
@@ -224,8 +229,8 @@ export function Remnawave({ showDetails }) {
            {!node.deploymentId && !['pending', 'installing'].includes(node.status) && <Action className="danger" onClick={async () => { if (await ask('Удалить ноду из панели? Контейнеры на сервере останутся.')) { await api(path, 'DELETE'); await reload(); } }}>Удалить из панели</Action>}</div>
       </Card>;
     }) : <p className="empty">Ноды Remnawave ещё не добавлены.</p>}</div>
-    {adding && <Modal title="Добавить ноду Remnawave" close={() => setAdding(false)}><Form onSave={save}>
-      <SshFields /><RemnaDeploymentFields />
+    {adding && <Modal title="Добавить ноду Remnawave" close={() => target ? back() : setAdding(false)}><Form onSave={save}>
+      {target ? <p>{target.host} · Ubuntu 24.04 · требуется root или sudo</p> : <SshFields />}<RemnaDeploymentFields draft={target || {}} />
        <Submit>Добавить ноду</Submit>
     </Form></Modal>}
     {editingPage && <Modal title={`Заглушка: ${editingPage.name}`} close={() => setEditingPage(null)}>

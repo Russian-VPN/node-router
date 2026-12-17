@@ -872,8 +872,21 @@ test('panel serves UI, enforces authentication and origin, and generates passkey
     const signedIn = await login({ Origin: origin });
     assert.equal(signedIn.status, 200);
     const Cookie = signedIn.headers.get('set-cookie').split(';')[0];
+    assert.equal((await request('/api/servers')).status, 401);
+    const registry = await request('/api/servers', { headers: { Cookie } });
+    assert.equal(registry.status, 200);
+    assert.ok(Array.isArray(await registry.json()));
+    assert.equal((await request('/api/servers', { method: 'POST', headers: { Cookie } })).status, 403);
     const healthPath = '/api/settings/node-health';
     const healthHeaders = { Cookie, Origin: origin, 'Content-Type': 'application/json' };
+    for (const path of ['/api/servers', '/api/cdn/nodes', '/api/remnawave/nodes']) {
+      for (const input of [{ authType:'key' }, {privateKey:'blocked'}, {passphrase:'blocked'},
+        {authType:'password', credential:'-----BEGIN OPENSSH PRIVATE KEY-----'}]) {
+        const response = await request(path, { method:'POST', headers:healthHeaders, body:JSON.stringify(input) });
+        assert.equal(response.status, 400);
+        assert.match((await response.json()).error, /используйте пароль/);
+      }
+    }
     const { config: settingsStore } = await import('../src/store.js');
     try {
       assert.deepEqual(await (await request(healthPath, { headers: { Cookie } })).json(), { minutes: 15 });
