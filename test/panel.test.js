@@ -877,6 +877,14 @@ test('panel serves UI, enforces authentication and origin, and generates passkey
     assert.equal(registry.status, 200);
     assert.ok(Array.isArray(await registry.json()));
     assert.equal((await request('/api/servers', { method: 'POST', headers: { Cookie } })).status, 403);
+    const templatePath = '/api/automation/templates';
+    assert.equal((await request(templatePath)).status, 401);
+    const configHeaders = { Cookie, Origin: origin, 'Content-Type': 'application/json' };
+    const template = { name: 'gzip fixture', kind: 'gzip', domain: '', target: '' };
+    const savedTemplate = await request(templatePath, { method: 'POST', headers: configHeaders, body: JSON.stringify(template) });
+    assert.equal(savedTemplate.status, 200);
+    assert.deepEqual(await savedTemplate.json(), [template]);
+    assert.deepEqual(await (await request(templatePath, { headers: { Cookie } })).json(), [template]);
     const healthPath = '/api/settings/node-health';
     const healthHeaders = { Cookie, Origin: origin, 'Content-Type': 'application/json' };
     for (const path of ['/api/servers', '/api/cdn/nodes', '/api/remnawave/nodes']) {
