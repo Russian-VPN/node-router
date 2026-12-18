@@ -1,3 +1,4 @@
+import { sample } from './resources.js';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, openSync, closeSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +11,6 @@ const asJSON = value => JSON.parse(value);
 const metadata = (data) => {
   const entries = [['name', 120], ['group', 80], ['tags', 300]];
   if (entries.some(([k, max]) => k in data && (typeof data[k] !== 'string' || [...data[k]].length > max))) throw new Problem('Проверьте длину названия, группы и тегов');
-  if (!data.name?.trim()) throw new Problem('Укажите название');
   return { ...Object.fromEntries(entries.map(([k]) => [k, (data[k] ?? '').trim()])), readOnly: data.readOnly !== false };
 };
 
@@ -49,6 +49,8 @@ export class Inventory {
           if (isPanel(asJSON(row.facts))) protect.run(row.server);
       });
     }
+    db.exec('CREATE TABLE IF NOT EXISTS current_facts(server TEXT PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE, created INTEGER, facts TEXT)');
+    this.samples = new Map();
     this.plans = new Plans(this, transport);
   }
 
@@ -80,7 +82,7 @@ export class Inventory {
   }
 
   row(id) { return this.db.prepare('SELECT * FROM servers WHERE id=?').get(id); }
-  latest(id) { return this.db.prepare('SELECT created,facts FROM snapshots WHERE server=? ORDER BY n DESC LIMIT 1').get(id); }
+  latest(id) { return this.db.prepare('SELECT created,facts FROM current_facts WHERE server=?').get(id) ?? this.db.prepare('SELECT created,facts FROM snapshots WHERE server=? ORDER BY n DESC LIMIT 1').get(id); }
   list() {
     return this.db.prepare('SELECT * FROM servers ORDER BY rowid DESC').all().map(row => {
       const last = this.latest(row.id);
@@ -89,10 +91,18 @@ export class Inventory {
         facts: last ? asJSON(last.facts) : null, captured: last?.created ?? null };
     });
   }
-  saveSnapshot(id, facts) {
+  saveCurrent(id, facts) {
     if (isPanel(facts)) this.db.prepare('UPDATE servers SET protected=1 WHERE id=?').run(id);
-    this.db.prepare('INSERT INTO snapshots(server,created,facts) VALUES(?,?,?)').run(id, Date.now(), JSON.stringify(facts));
-    this.db.prepare('DELETE FROM snapshots WHERE server=? AND n NOT IN (SELECT n FROM snapshots WHERE server=? ORDER BY n DESC LIMIT 48)').run(id, id);
+    this.db.prepare('INSERT OR REPLACE INTO current_facts(server,created,facts) VALUES(?,?,?)').run(id, Date.now(), JSON.stringify(facts));
+    this.samples.delete(id);
+  }
+
+  metrics(row) {
+    const cached = this.samples.get(row.id);
+    if (cached && Date.now() - cached.start < 14000) return cached.promise;
+    const promise = sample(this.connection(row));
+    this.samples.set(row.id, {start:Date.now(),promise});
+    return promise;
   }
 
   async #inspect(server) {
@@ -129,7 +139,7 @@ export class Inventory {
       this.transaction(() => {
         this.db.prepare('INSERT INTO servers(id,host,port,metadata,secret,checked,error) VALUES(?,?,?,?,?,?,NULL)')
           .run(id, host, port, JSON.stringify(meta), this.#seal(id, server), Date.now());
-        this.saveSnapshot(id, facts);
+        this.saveCurrent(id, facts);
       });
       return { id };
     } finally {
@@ -152,7 +162,7 @@ export class Inventory {
       }
       this.transaction(() => {
         if (this.db.prepare('UPDATE servers SET checked=?,error=? WHERE id=?').run(Date.now(), error, id).changes && !error)
-          this.saveSnapshot(id, facts);
+          this.saveCurrent(id, facts);
       });
     } finally {
       this.busy.delete(id);
@@ -163,7 +173,7 @@ export class Inventory {
     if (this.#polling) return;
     this.#polling = true;
     try {
-      const due = this.db.prepare("SELECT * FROM servers WHERE checked < ? OR (error IS NULL AND (SELECT json_type(facts,'$.sites') FROM snapshots WHERE server=servers.id ORDER BY n DESC LIMIT 1) IS NULL)").all(Date.now() - 900000);
+      const due = this.db.prepare('SELECT * FROM servers WHERE checked < ? OR (error IS NULL AND NOT EXISTS (SELECT 1 FROM current_facts WHERE server=servers.id))').all(Date.now() - 900000);
       for (let offset = 0; offset < due.length; offset += 5) {
         const batch = due.slice(offset, offset + 5).map(row => this.row(row.id)).filter(Boolean);
         const results = await Promise.allSettled(batch.map(row => this.refresh(row)));
@@ -184,12 +194,11 @@ export class Inventory {
     const row = this.row(id);
     if (!row) throw new Problem('Подключение не найдено');
     if (op === 'refresh') await this.refresh(row);
-    else if (op === 'history') return this.db.prepare('SELECT created,facts FROM snapshots WHERE server=? ORDER BY n DESC LIMIT 48').all(id)
-      .map(item => ({ created: item.created, facts: asJSON(item.facts) }));
+    else if (op === 'metrics') return this.metrics(row);
     else {
       if (row.protected || this.busy.has(id)) throw new Problem('Сервер панели защищён или выполняется операция');
       if (op === 'edit') this.db.prepare('UPDATE servers SET metadata=? WHERE id=?').run(JSON.stringify(metadata(data)), id);
-      else if (op === 'remove') this.db.prepare('DELETE FROM servers WHERE id=?').run(id);
+      else if (op === 'remove') { this.samples.delete(id); this.db.prepare('DELETE FROM servers WHERE id=?').run(id); }
       else if (op === 'install_connection') {
         if (asJSON(row.metadata).readOnly !== false) throw new Problem('Подключение доступно только для чтения');
         return this.connection(row);

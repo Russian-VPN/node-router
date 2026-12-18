@@ -22,9 +22,9 @@ function Panel() {
   const [user, setUser] = useState(null);
   const [page, setPage] = useState('servers');
   const [target, setTarget] = useState(null);
-  const [selected, select] = useState(null);
   const [tools, toggle] = useState(false);
   function navigate(id, server = null) {
+    if(id==="servers")location.hash="#/servers";
     setTarget(server);
     setPage(id);
     setError('');
@@ -75,7 +75,7 @@ function Panel() {
     </aside>
     <main>
       {error && <p role="alert" className="bad">{error}</p>}
-      {page === 'servers' && <Servers navigate={navigate} selected={selected} select={select} />}
+      {page === 'servers' && <Servers navigate={navigate} />}
       {page === 'deployments' && <Deployments data={overview.deployments} nodes={overview.nodes} refresh={refreshDeployments} add={addDeployment} changeModel={target => setModal({ kind:'deployment', target })} editNote={editNote} openCdn={() => setPage('cdn')} openRemna={() => setPage('remna')} showDetails={showDetails} openDiagnostics={openDiagnostics} />}
       {page === 'accounts' && <Accounts addDeployment={addDeployment} editNote={editNote} deploymentsChanged={refreshDeployments} />}
       {page === 'cdn' && <Cdn target={target} back={() => navigate("servers")} showDetails={showDetails} />}

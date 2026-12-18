@@ -1114,3 +1114,31 @@ test('inference forwards JSON and NDJSON through a pinned SSH connection', { tim
     deployments.delete(id);
   }
 });
+
+test('server operations validate ports, secrets and site input, without forwarding SSH fields', async () => {
+  const { parameters } = await import('../src/actions/index.js');
+  const { config } = await import('../src/store.js');
+  const original = config.get('remna-firewall');
+  config.set('remna-firewall', {panelIp:'198.51.100.8',ports:[]});
+  try {
+    const build = body => parameters(body, {host:'192.0.2.22',sshPort:2200}, 'server-id', {});
+    for (const action of ['restore','delete','shell','confirm','__proto__'])
+      assert.throws(()=>build({action}),{status:400});
+    for (const port of [2200,22,443,9000,80,0,65536,'abc'])
+      assert.throws(()=>build({action:'port',port}),{status:400});
+    assert.throws(()=>build({action:'key',secret:'bad\nvalue'}),{status:400});
+    const plan=build({action:'create',secret:'a'.repeat(20),host:'example.org',panel:'192.0.2.66',credential:'invalid'});
+    assert.equal(plan.panel,'198.51.100.8');
+    assert.equal(plan.port,2222);
+    assert.equal(plan.credential,undefined);
+    assert.equal(plan.host,undefined);
+    assert.throws(()=>build({action:'site',domain:'evil.invalid; echo',mode:'websocket'}),{status:400});
+    const site=build({action:'site',domain:'EDGE.example.org',mode:'websocket'});
+    assert.equal(site.domain,'edge.example.org');
+    assert.match(site.path,/^\/[a-z]+\/[a-z]+\/[a-z]+-\d+\.ts$/);
+    assert.match(site.html,/<!doctype html>/i);
+  } finally {
+    if (original) config.set('remna-firewall',original);
+    else config.delete('remna-firewall');
+  }
+});

@@ -1,156 +1,499 @@
 import { useEffect, useState } from 'react';
 import { Action, Form, Modal, SshFields, Submit, api, date, useDialogs, withFingerprint } from './ui.jsx';
-import { Network, Sites, Automation, role } from './infrastructure.jsx';
+import { Network } from './infrastructure.jsx';
 import { traffic } from './traffic.js';
 
-const names = {cdn:'HAProxy', remna:'Remnanode', deployments:'Облачный инстанс'};
+const names = { cdn: 'HAProxy', remna: 'Remnanode' };
 const examples = [
-  ['WebSocket','Caddy ws 9000',['Caddy','Remnanode','Docker']],
-  ['Self-SNI','Nginx fallback',['Nginx','Remnanode','Docker']],
-  ['HAProxy','HAProxy sni vpn.example.org 192.0.2.40:443',['HAProxy','Caddy','Docker']],
-  ['Чистая ОС',null,[]],
-].map(([name,signal,services],i)=>({name,id:'example'+i,host:'192.0.2.'+(10+i),sshPort:22,demo:true,
-  facts:{os:'Ubuntu 24.04',cpu:2,ram:4096,disks:[['/',62914560,9200000]],ports:i===3?[22]:[22,443,9000],
-    services,signals:signal?[signal]:[],units:[],containers:[],unavailable:[]}}));
+  ['WebSocket', 'Caddy ws 9000', ['Caddy', 'Remnanode', 'Docker']],
+  ['Self-SNI', 'Nginx fallback', ['Nginx', 'Remnanode', 'Docker']],
+  ['HAProxy', 'HAProxy sni vpn.example.org 192.0.2.40:443', ['HAProxy', 'Caddy', 'Docker']],
+  ['Чистая ОС', null, []],
+].map(([name, signal, services], i) => ({
+  name,
+  id: 'example' + i,
+  host: '192.0.2.' + (10 + i),
+  sshPort: 22,
+  demo: true,
+  facts: {
+    os: 'Ubuntu 24.04',
+    cpu: 2,
+    ram: 4096,
+    disks: [['/', 62914560, 9200000]],
+    ports: i === 3 ? [22] : [22, 443, 9000],
+    services,
+    signals: signal ? [signal] : [],
+    units: [],
+    containers: [],
+    unavailable: [],
+  },
+}));
 
-function Flow({server}) {
+function Flow({ server }) {
   const paths = traffic(server);
   const [index, set] = useState(0);
   const path = paths[index] || paths[0];
-  return <div className="route-box">
-    <div className="fleet-bar"><h2>Путь VPN-трафика</h2>
-      {paths.length === 1 ? <span className="route-mode">{path.mode}</span> :
-        <select aria-label="Маршрут" value={index} onChange={e=>set(+e.target.value)}>{paths.map((p,i)=><option key={i} value={i}>{p.label || p.mode} · {i+1}</option>)}</select>}
+  return (
+    <div className="route-box">
+      <div className="fleet-bar">
+        <h2>Путь VPN-трафика</h2>
+        {paths.length === 1 ? (
+          <span className="route-mode">{path.mode}</span>
+        ) : (
+          <select aria-label="Маршрут" value={index} onChange={(e) => set(+e.target.value)}>
+            {paths.map((p, i) => (
+              <option key={i} value={i}>
+                {p.label || p.mode} · {i + 1}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <div className="flow-map">
+        {path.nodes.map(([title, sub, unknown], i) => (
+          <div className={'flow-stop' + (unknown ? ' uncertain' : '')} key={i}>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              aria-hidden="true"
+            >
+              <path
+                d={
+                  i === 0
+                    ? 'M6 3h12v18H6z M10 18h4'
+                    : title === 'Выход'
+                      ? 'M3 12h18 M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M12 3q-9 9 0 18q9-9 0-18'
+                      : 'M3 4h18v6H3z M3 14h18v6H3z M6 7h2 M6 17h2'
+                }
+              />
+            </svg>
+            <strong>{title}</strong>
+            <small>{sub}</small>
+          </div>
+        ))}
+      </div>
+      <div className="route-caption">Пунктиром отмечены неподтверждённые участки</div>
+      <p>{path.note}</p>
+      {path.extra && <p>{path.extra}</p>}
+      {(server.facts?.services.includes('Remnanode') || server.managed?.some((n) => n.kind === 'remna')) && (
+        <div className="control-path">
+          Управление　·　Панель Remnawave → Remnanode <small>отдельно от VPN</small>
+        </div>
+      )}
     </div>
-    <div className="flow-map">{path.nodes.map(([title,sub,unknown],i)=>
-      <div className={'flow-stop'+(unknown?' uncertain':'')} key={i}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <path d={i===0?'M6 3h12v18H6z M10 18h4':title==='Выход'?'M3 12h18 M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18 M12 3q-9 9 0 18q9-9 0-18':'M3 4h18v6H3z M3 14h18v6H3z M6 7h2 M6 17h2'}/>
-        </svg><strong>{title}</strong><small>{sub}</small>
-      </div>)}</div>
-    <div className="route-caption">Пунктиром отмечены неподтверждённые участки</div>
-    <p>{path.note}</p>{path.extra && <p>{path.extra}</p>}
-    {(server.facts?.services.includes('Remnanode') || server.managed?.some(n=>n.kind==='remna')) &&
-      <div className="control-path">Управление　·　Панель Remnawave → Remnanode <small>отдельно от VPN</small></div>}
-  </div>;
+  );
 }
 
-function Labels({server}) {
-  return <><label>Название<input name="name" required maxLength="120" defaultValue={server?.name} placeholder="ams-edge-01"/></label>
-    <label className="check"><input type="checkbox" name="readOnly" defaultChecked={server?.readOnly !== false}/> Только чтение · запретить установку через это подключение</label></>;
+function Labels({ server }) {
+  return (
+    <>
+      <label>
+        Название
+        <input name="name" maxLength="120" defaultValue={server?.name} placeholder="Необязательно" />
+      </label>
+      <label className="check">
+        <input type="checkbox" name="readOnly" defaultChecked={server?.readOnly !== false} /> Только чтение ·
+        запретить установку через это подключение
+      </label>
+    </>
+  );
 }
 
-const gb = kb => (+kb/1048576).toFixed(1)+' ГБ';
-function Facts({f}) {
-  if (!f) return <p>Снимок ещё не получен.</p>;
-  return <div className="fleet-grid">
-    {[['Система',f.os],['Процессор',f.cpu && f.cpu+' vCPU'],['Память',f.ram && gb(f.ram*1024)],
-      ['Диски · занято',f.disks.map(([path,total,used])=>path+' '+gb(used)+' из '+gb(total)).join(' · ')],
-      ['TCP-порты',f.ports.join(', ') || 'Нет данных']].map(([k,v])=><div key={k}><small>{k}</small><b>{v || 'Нет данных'}</b></div>)}
-  </div>;
+import { matches, route, visibleServices } from './registry.js';
+import { Configuration } from './configuration.jsx';
+
+function Meter({ label, value, detail }) {
+  return (
+    <div>
+      <small>{label}</small>
+      <strong>{value == null ? 'Нет данных' : value + '%'}</strong>
+      {value != null && <progress max="100" value={value} />}
+      <small>{detail}</small>
+    </div>
+  );
 }
 
-function Services({f}) {
-  return <div className="stack">{[['Docker','docker',f.containers],['systemd','units',f.units]].map(([title,k,items])=>
-    <details key={k} open={k==='docker'}><summary>{title} · {f.unavailable.includes(k)?'нет доступа или не установлен':items.length}</summary>
-      {items.map((item,i)=><div className="service-line" key={i}><b>{item[0]}</b><span>{item.slice(1).join(' · ')}</span></div>)}
-    </details>)}</div>;
+function Overview({ server: s }) {
+  const f = s.facts;
+  const [metrics, set] = useState(f?.resources);
+  useEffect(() => {
+    if (s.demo || s.legacy) return;
+    let active = true,
+      pending = false;
+    async function update() {
+      if (document.hidden || pending) return;
+      pending = true;
+      try {
+        const result = await api('/servers/' + s.id + '/metrics');
+        if (active) set(result);
+      } catch {
+        if (active) set(null);
+      } finally {
+        pending = false;
+      }
+    }
+    update();
+    const timer = setInterval(update, 15000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [s.id, s.checked]);
+  const memory = (label, used, total) => (
+    <Meter
+      key={label}
+      label={label}
+      value={total > 0 && used != null ? Math.round((100 * used) / total) : null}
+      detail={
+        total > 0 && used != null ? [used, total].map((k) => (k / 1048576).toFixed(1)).join(' / ') + ' ГиБ' : ''
+      }
+    />
+  );
+  const m = metrics;
+  const services = visibleServices.filter(
+    (name) =>
+      f?.services.includes(name) || f?.installed?.includes(name) || s.managed?.some((n) => names[n.kind] === name),
+  );
+  return (
+    <>
+      {s.demo && <Flow server={s} />}
+      {m ? (
+        <div className="server-meters">
+          <Meter
+            label="CPU"
+            detail={[m.model, m.cores && m.cores + ' ядер', f.cpu && f.cpu + ' vCPU'].filter(Boolean).join(' · ')}
+            value={m.cpuLoad}
+          />
+          {m.gpus?.map((gpu, i) => (
+            <Meter key={i} label={'GPU ' + (i + 1)} detail={gpu.model} value={gpu.load} />
+          ))}
+          {!m.gpus && <Meter label="GPU" detail="Данные недоступны" />}
+          {memory('Оперативная память', m.available != null ? m.total - m.available : null, m.total)}
+          {m.disks?.map(([mount, total, used]) => memory('Хранилище · ' + mount, used, total))}
+        </div>
+      ) : (
+        !s.demo && <p>Текущие показатели недоступны</p>
+      )}
+      <h2>Сервисы</h2>
+      {services.map((name) => (
+        <div key={name} className="fleet-bar">
+          <b>{name}</b>
+          <small>
+            {s.error
+              ? 'Нет связи'
+              : f?.services.includes(name)
+                ? 'Работает'
+                : s.managed?.find((n) => names[n.kind] === name)?.status || 'Обнаружен'}
+          </small>
+        </div>
+      ))}
+      {!services.length && <small>Нет данных о поддерживаемых сервисах</small>}
+    </>
+  );
 }
 
-function History({server}) {
-  const [rows,set] = useState([]);
-  const [error,fail] = useState('');
-  useEffect(()=>{api('/servers/'+server.id+'/history').then(set).catch(e=>fail(e.message));},[server.id,server.captured]);
-  return <div className="stack">{error || rows.map((item,i)=><details key={i}><summary>{date(item.created)}</summary>
-    <Facts f={item.facts}/><Sites server={{facts:item.facts}}/>{item.facts.signals.length>0 && <Flow server={{facts:item.facts}}/>}<Services f={item.facts}/></details>)}</div>;
+function Detail({ server: s, tab, href, open, navigate, reload }) {
+  const f = s.facts,
+    m = f?.resources;
+  const writable = !s.demo && !s.protected && !s.legacy && !s.readOnly;
+  return (
+    <article className="server-detail">
+      <div className="fleet-bar">
+        <div>
+          <h1>{s.name || s.host}</h1>
+          <small>
+            {s.host}:{s.sshPort} · {f?.os || 'ОС неизвестна'} ·{' '}
+            {s.demo
+              ? 'Пример'
+              : s.protected
+                ? 'Панель защищена'
+                : s.legacy
+                  ? 'Без SSH'
+                  : s.readOnly
+                    ? 'Только чтение'
+                    : 'Управление'}
+          </small>
+        </div>
+        {!s.protected && !s.demo && (
+          <button onClick={() => open(s.legacy ? 'add' : 'edit')}>
+            {s.legacy ? 'Подключить SSH' : 'Изменить'}
+          </button>
+        )}
+      </div>
+      {s.error && (
+        <p className="bad" role="alert">
+          {s.error} · {date(s.checked)}
+        </p>
+      )}
+      <div className="server-tabs">
+        {[
+          ['overview', 'Обзор'],
+          ['diagnostics', 'Диагностика'],
+          ...(writable ? [['configure', 'Настроить сервер']] : []),
+        ].map(([id, title]) => (
+          <a key={id} href={href(s.id, id)} aria-current={tab === id ? 'page' : undefined}>
+            {title}
+          </a>
+        ))}
+      </div>
+      {tab === 'diagnostics' ? (
+        <div className="stack">
+          <p>
+            Ядро · {m?.kernel || '—'}　 Пользователь · {m?.user || '—'}
+          </p>
+          <p>Порты TCP · {f?.ports.join(', ') || '—'}</p>
+          <p>
+            Docker ·{' '}
+            {{ ready: 'работает', absent: 'не установлен', denied: 'нет доступа', stopped: 'остановлен' }[
+              m?.engine
+            ] || 'нет данных'}
+            　 Compose · {m?.compose ? 'доступен' : 'нет данных'}
+          </p>
+          <p>Последняя проверка · {s.checked ? date(s.checked) : '—'}</p>
+        </div>
+      ) : tab === 'configure' && writable ? (
+        <Configuration server={s} reload={reload} />
+      ) : (
+        <Overview server={s} />
+      )}
+      {tab === 'overview' && !s.demo && (
+        <div className="row">
+          {s.managed
+            ?.filter((n) => names[n.kind])
+            .map((n) => (
+              <button key={n.kind + n.nodeId} onClick={() => navigate(n.kind)}>
+                {names[n.kind]} · {n.status} →
+              </button>
+            ))}
+          {writable && !s.managed?.some((n) => n.kind === 'cdn') && (
+            <button onClick={() => navigate('cdn', s)}>Настроить CDN</button>
+          )}
+        </div>
+      )}
+    </article>
+  );
 }
 
-function Summary({server, servers, navigate, open, reload}) {
-  const [tab,set] = useState('Обзор');
-  const {facts:f,managed=[],demo,legacy} = server;
-  return <article className="fleet-detail">
-    <div className="fleet-bar"><div><h2>{server.name}</h2><small>{demo?'Демонстрационный пример':legacy?'Управляется панелью':((server.readOnly?'Только чтение · ':'')+'Снимок · '+date(server.captured))}</small></div>
-      {!demo && <div className="row">{legacy ? <button onClick={()=>open('add')}>Подключить SSH</button> : <>
-        <Action onClick={async()=>{await api('/servers/'+server.id+'/refresh','POST');await reload()}}>Опросить</Action>
-        {server.protected?<span className="route-mode">Панель защищена</span>:<button onClick={()=>open('edit')}>Изменить</button>}</>}</div>}</div>
-    {server.error && <p role="alert" className="bad">{server.error} Последняя попытка {date(server.checked)}. Показан предыдущий снимок.</p>}
-    {!demo && !legacy && <div className="fleet-tabs">{['Обзор','Сервисы','Диагностика','История',...(!server.protected?['Конфигурации','Настройка']:[])].map(t=>
-      <button key={t} aria-pressed={tab===t} onClick={()=>set(t)}>{t}</button>)}</div>}
-    {tab==='Обзор' && <>
-      {!demo && f && <Sites server={server} servers={servers}/>}
-      {(demo || f?.services.includes('Remnanode') || f?.signals.length>0 || managed.some(n=>n.kind!=='deployments')) && <Flow server={server}/>}
-      <div className="row">{f?.services.map(s=><span className="fleet-chip" key={s}>{s}</span>)}
-</div>
-      <Facts f={f}/>
-      {f?.unavailable.length>0 && <small>Неполный снимок · не удалось прочитать {f.unavailable.join(', ')}</small>}
-    </>}
-    {tab==='Сервисы' && <Services f={f}/>}
-    {tab==='Диагностика' && <><Facts f={f}/><p>Обнаруженные признаки маршрутизации</p><code>{f.signals.join(' · ') || 'Нет данных'}</code>
-      <p>Недоступные проверки · {f.unavailable.join(', ') || 'нет'}</p></>}
-    {tab==='Конфигурации' && !server.protected && <Automation server={server} servers={servers} reload={reload}/>}
-    {tab==='История' && <History server={server}/>}
-    {tab==='Настройка' && !server.protected && server.readOnly && <><p>Установка отключена. Чтобы разрешить настройку сервисов, измените режим подключения.</p><button onClick={()=>open('edit')}>Изменить режим доступа</button></>}
-    {tab==='Настройка' && !server.readOnly && <><h2>Настроить сервис</h2><p>Установка требует Ubuntu 24.04 и прав root или sudo. Перед изменениями потребуется подтверждение.</p>
-      {['remna','cdn'].filter(k=>!managed.some(n=>n.kind===k)).map(k=>
-        <button key={k} onClick={()=>navigate(k,server)}>Настроить {names[k]} →</button>)}</>}
-    {!demo && managed.map(n=><button key={n.kind} onClick={()=>navigate(n.kind)}>{names[n.kind]} · {n.status} →</button>)}
-  </article>;
-}
-
-export function Servers({navigate, selected, select}) {
-  const [items,put] = useState(null);
-  const [query,search] = useState('');
-  const [demo,preview] = useState(false);
-  const [modal,open] = useState('');
-  const [error,fail] = useState('');
-  const {ask} = useDialogs();
-  async function load(){try{put(await api('/servers'));fail('')}catch(e){fail(e.message)}}
-  useEffect(()=>{load();const t=setInterval(load,30000);return ()=>clearInterval(t)},[]);
-  const showDemo = demo || items?.length===0;
-  const list = showDemo ? examples : items || [];
-  const filtered = list.filter(s=>
-    [s.name,s.host+':'+s.sshPort,role(s),...(s.facts?.sites||[]).map(site=>site.domain),...(s.facts?.services||[]),...(s.managed||[]).map(n=>names[n.kind])].join(' ').toLowerCase().includes(query.toLowerCase()));
-  const server = filtered.find(s=>s.id===selected) || filtered[0];
-  const close=()=>open('');
-  const clear=()=>search('');
-  const edit=modal==='edit';
-  const existing=edit || server?.legacy ? server : null;
-  return <section className="page fleet">
-    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Серверы</h1></div>
-      <div className="row">{items?.length>0 && <button onClick={()=>{clear();preview(!demo)}}>{demo?'К серверам':'Примеры схем'}</button>}
-        <button className="primary" onClick={()=>open('new')}>＋ Подключить по SSH</button></div></header>
-    {error && <p className="bad" role="alert">{error}</p>}
-    {showDemo && <div className="fleet-hint"><b>Примеры схем</b>　{!items?.length?'Серверов пока нет. ':''}Выберите сценарий, чтобы увидеть путь трафика на демоданных.</div>}
-    {!showDemo && items && server && <Network servers={items} server={server} select={id=>{clear();select(id)}}/>}
-    {!showDemo && items && <div className="fleet-search"><input aria-label="Поиск" placeholder="Имя, IP, домен или сервис" value={query} onChange={e=>search(e.target.value)}/>
-    </div>}
-    {server ? <div className={showDemo?"fleet-layout":"fleet-layout live"}>{(showDemo || query) && <div className="fleet-list">{filtered.map(s=>
-      <button key={s.id} aria-pressed={s===server} onClick={()=>select(s.id)}>
-        <span>{s.name}<small>{s.demo?'Пример':s.host+':'+s.sshPort}</small></span>
-        <span className={s.error?'bad':'muted'}>{s.error?'!':'›'}</span>
-      </button>)}</div>}<Summary key={server.id} servers={list} server={server} navigate={navigate} open={open} reload={load}/></div> :
-      items && <button onClick={clear}>Ничего не найдено · Сбросить фильтры</button>}
-    {modal && <Modal title={edit?'Изменить сервер':'Подключение по SSH'} close={close}>
-      <Form onSave={async values=>{
-        values.readOnly=values.readOnly==="on";
-        if(edit) await api('/servers/'+server.id,'PATCH',{group:server.group,tags:server.tags,...values});
-        else {
-          const input=await withFingerprint(values,ask);
-          if(!input)return;
-          const saved=await api('/servers','POST',input);
-          select(saved.id);preview(false);
-        }
-        clear();close();await load();
-      }}>
-        <Labels server={modal==='new'?null:existing}/>
-        {!edit && <><p>Опрос Linux без установки ПО и sudo. Данные доступа шифруются. Повторный опрос каждые 15 минут.</p>
-          <SshFields inventory host={modal==='add'?server.host:''} port={modal==='add'?server.sshPort:22}/></>}
-        <Submit>{edit?'Сохранить':'Подключить и опросить'}</Submit>
-        {edit && <Action onClick={async()=>{
-          if(!await ask('Удалить подключение и снимки из реестра? Сервисы и их отдельные подключения сохранятся.'))return;
-          await api('/servers/'+server.id,'DELETE');close();clear();await load();
-        }}>Удалить из реестра</Action>}
-      </Form>
-    </Modal>}
-  </section>;
+export function Servers({ navigate }) {
+  const [items, put] = useState(null),
+    [hash, change] = useState(location.hash),
+    [modal, open] = useState(''),
+    [error, fail] = useState('');
+  const { id, tab, params } = route(hash);
+  const query = params.get('q') || '',
+    demo = params.has('demo'),
+    map = params.has('map');
+  const list = demo ? examples : items || [],
+    filtered = list.filter((s) => matches(s, query));
+  const server = list.find((s) => s.id === id);
+  const { ask } = useDialogs();
+  const href = (key, view = 'overview') =>
+    '#/servers' + (key ? '/' + key + '/' + view : '') + (params.size ? '?' + params : '');
+  function filter(key, value) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+    history.replaceState(null, '', href());
+    change(location.hash);
+  }
+  async function load() {
+    try {
+      put(await api('/servers'));
+      fail('');
+    } catch (e) {
+      fail(e.message);
+    }
+  }
+  useEffect(() => {
+    const update = () => {
+      open('');
+      change(location.hash);
+    };
+    window.addEventListener('hashchange', update);
+    load();
+    const t = setInterval(load, 30000);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('hashchange', update);
+    };
+  }, []);
+  useEffect(() => {
+    if (id) window.scrollTo(0, 0);
+    else if (items) {
+      const saved = sessionStorage.getItem('registryFocus');
+      if (saved) {
+        document.getElementById('server-' + saved)?.focus({ preventScroll: true });
+        window.scrollTo(0, Number(sessionStorage.getItem('registryY')) || 0);
+        sessionStorage.removeItem('registryFocus');
+      }
+    }
+  }, [id, !!items]);
+  const edit = modal === 'edit',
+    existing = edit || server?.legacy ? server : null;
+  const close = () => open('');
+  return (
+    <section className="page fleet">
+      {error && (
+        <p className="bad" role="alert">
+          {error} <button onClick={load}>Повторить</button>
+        </p>
+      )}
+      {id ? (
+        <>
+          <a className="server-back" href={href()}>
+            ← Все серверы
+          </a>
+          {server ? (
+            <Detail reload={load} key={id} server={server} tab={tab} href={href} open={open} navigate={navigate} />
+          ) : items && !error ? (
+            <p>Сервер не найден</p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="fleet-bar">
+            <div>
+              <div className="eyebrow">Инфраструктура</div>
+              <h1>{demo ? 'Примеры схем' : 'Серверы'}</h1>
+            </div>
+            <div className="row">
+              <button
+                onClick={() => {
+                  params.delete('q');
+                  filter('demo', demo ? '' : '1');
+                }}
+              >
+                {demo ? 'К серверам' : 'Примеры схем'}
+              </button>
+              {!demo && (
+                <button className="primary" onClick={() => open('new')}>
+                  ＋ Подключить по SSH
+                </button>
+              )}
+            </div>
+          </div>
+          {items && !list.length ? (
+            <p>Серверов пока нет. Подключите сервер по SSH или откройте примеры схем.</p>
+          ) : (
+            <>
+              <div className="server-search">
+                <input
+                  type="search"
+                  aria-label="Поиск"
+                  placeholder="Название, IP или домен"
+                  value={query}
+                  onChange={(e) => filter('q', e.target.value)}
+                />
+                <small>Найдено · {filtered.length}</small>
+                <button onClick={() => filter('map', map ? '' : '1')}>{map ? 'Список' : 'Карта'}</button>
+              </div>
+              {map && filtered.length ? (
+                <Network servers={filtered} server={{}} select={(key) => (location.hash = href(key))} />
+              ) : (
+                filtered.map((s) => {
+                  const status = s.demo
+                    ? 'Пример'
+                    : s.error
+                      ? 'Нет связи'
+                      : s.checked
+                        ? 'Связь есть'
+                        : 'Нет данных';
+                  return (
+                    <a
+                      className={'server-entry ' + (s.demo ? '' : s.error ? 'lost' : s.checked ? 'online' : '')}
+                      key={s.id}
+                      id={'server-' + s.id}
+                      onClick={() => {
+                        sessionStorage.setItem('registryY', String(window.scrollY));
+                        sessionStorage.setItem('registryFocus', s.id);
+                      }}
+                      href={href(s.id)}
+                      title={status + ' · ' + (s.checked ? date(s.checked) : '—')}
+                      aria-label={[
+                        s.name,
+                        s.host,
+                        s.sshPort,
+                        status,
+                        s.checked ? date(s.checked) : null,
+                        s.facts?.os,
+                      ].join(' ')}
+                    >
+                      <span>
+                        <b>{s.name || s.host}</b>
+                        <small>
+                          {s.host}:{s.sshPort}
+                        </small>
+                      </span>
+                      <span>{s.facts?.os}</span>
+                      <span>›</span>
+                    </a>
+                  );
+                })
+              )}
+              {items && !filtered.length && (
+                <button onClick={() => filter('q', '')}>Ничего не найдено · Сбросить поиск</button>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {!items && !error && <p role="status">Загрузка…</p>}
+      {modal && (
+        <Modal title={edit ? 'Изменить сервер' : 'Подключение по SSH'} close={close}>
+          <Form
+            onSave={async (values) => {
+              values.readOnly = values.readOnly === 'on';
+              if (edit)
+                await api('/servers/' + server.id, 'PATCH', { group: server.group, tags: server.tags, ...values });
+              else {
+                const input = await withFingerprint(values, ask);
+                if (!input) return;
+                const saved = await api('/servers', 'POST', input);
+                params.delete('demo');
+                location.hash = href(saved.id);
+              }
+              close();
+              await load();
+            }}
+          >
+            <Labels server={modal === 'new' ? null : existing} />
+            {!edit && (
+              <>
+                <p>
+                  Опрос Linux без установки ПО и sudo. Данные доступа шифруются. Повторный опрос каждые 15 минут.
+                </p>
+                <SshFields
+                  inventory
+                  host={modal === 'add' ? server.host : ''}
+                  port={modal === 'add' ? server.sshPort : 22}
+                />
+              </>
+            )}
+            <Submit>{edit ? 'Сохранить' : 'Подключить сервер'}</Submit>
+            {edit && (
+              <Action
+                onClick={async () => {
+                  if (
+                    !(await ask('Удалить подключение из реестра? Сервисы и их отдельные подключения сохранятся.'))
+                  )
+                    return;
+                  await api('/servers/' + server.id, 'DELETE');
+                  close();
+                  location.hash = href();
+                  await load();
+                }}
+              >
+                Удалить из реестра
+              </Action>
+            )}
+          </Form>
+        </Modal>
+      )}
+    </section>
+  );
 }

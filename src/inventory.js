@@ -1,3 +1,4 @@
+import { actionRoutes } from './actions/index.js';
 import { ApiError } from './providers.js';
 import { nodes, remnaNodes, deployments } from './store.js';
 import { openInventory } from './inventory/service.js';
@@ -15,7 +16,7 @@ export function startInventory() {
 }
 
 async function run(op, id, body) {
-  if (!inventory || pending >= 32) throw new ApiError(503, 'Инвентаризация временно недоступна');
+  if (!inventory || pending >= 32) throw new ApiError(503, 'Проверка временно недоступна');
   if (body != null && (typeof body !== 'object' || Array.isArray(body))) throw new ApiError(422, 'Некорректные параметры');
   pending++;
   try {
@@ -37,7 +38,7 @@ function mergeManaged(items) {
       server = { id: kind + '-' + node.id, host, sshPort: port, name: name || host, group: 'Панель', tags: '', legacy: true };
       items.push(server);
     }
-    (server.managed ||= []).push({ kind, status: node.status, mode: node.mode,
+    (server.managed ||= []).push({ kind, nodeId: node.id, status: node.status, mode: node.mode,
       port: node.listenPort, transportPort: node.transportPort, domain: node.domain });
   }
   for (const d of deployments.all()) if (!['deleted','create_failed'].includes(d.status))
@@ -48,6 +49,7 @@ function mergeManaged(items) {
 }
 
 export function inventoryRoutes(api) {
+  actionRoutes(api,()=>inventory);
   // Check external input before resolving any previously stored credentials.
   api.post(['/servers', '/cdn/nodes', '/remnawave/nodes'], (req, _res, next) => {
     const body = req.body || {};
@@ -69,7 +71,7 @@ export function inventoryRoutes(api) {
   api.patch('/servers/:id', async (req, res) => res.json(await run('edit', req.params.id, req.body)));
   api.delete('/servers/:id', async (req, res) => res.json(await run('remove', req.params.id)));
   api.post('/servers/:id/refresh', async (req, res) => res.json(await run('refresh', req.params.id)));
-  api.get('/servers/:id/history', async (req, res) => res.json(await run('history', req.params.id)));
+  api.get('/servers/:id/metrics', async (req, res) => res.json(await run('metrics', req.params.id)));
 }
 
 export async function installationInput(body = {}) {

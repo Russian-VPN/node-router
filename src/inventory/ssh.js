@@ -46,7 +46,7 @@ export async function usingSSH(server, run) {
   }
 }
 
-export function command(client, text, { input, timeout = 8000, limit = 65536 } = {}) {
+export function command(client, text, { input, onChunk, timeout = 8000, limit = 65536 } = {}) {
   return new Promise((resolve, reject) => {
     let channel, done = false, bytes = 0;
     const chunks = [];
@@ -70,7 +70,7 @@ export function command(client, text, { input, timeout = 8000, limit = 65536 } =
       stream.on('data', chunk => {
         bytes += chunk.length;
         if (bytes > limit) finish(new Error('SSH output limit'));
-        else chunks.push(chunk);
+        else { chunks.push(chunk); onChunk?.(chunk); }
       });
       stream.stderr.resume();
       stream.on('error', finish);
