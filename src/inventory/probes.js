@@ -1,3 +1,4 @@
+import { probe, resources } from './resources.js';
 import { lookup } from 'node:dns/promises';
 import { readFileSync } from 'node:fs';
 import { usingSSH, command } from './ssh.js';
@@ -12,6 +13,7 @@ export const shellQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
 const web = 'parser=' + shellQuote(read('./web-probe.awk')) + '\n' + read('./web-probe.sh');
 export const COMMANDS = {
   web,
+  resources: probe,
   os: "sed -n 's/^PRETTY_NAME=//p' /etc/os-release | tr -d '\"' | head -1",
   cpu: 'getconf _NPROCESSORS_ONLN',
   ram: "awk '/^MemTotal:/{print int($2/1024)}' /proc/meminfo",
@@ -74,7 +76,7 @@ export function parse(output) {
   const { sites, installed } = parseWeb(output.web ?? '');
   const signals = [...new Set(lines('routes'))].sort().slice(0, 100).filter(line =>
     /^(?:(?:Caddy|Nginx) (?:ws [0-9]{1,5}|fallback)|HAProxy sni(?: [a-zA-Z0-9.-]{1,253} [a-zA-Z0-9.-]{1,253}:[0-9]{1,5})?)$/.test(line));
-  return { os: output.os ?? null, cpu: output.cpu ?? null, ram: output.ram ?? null, disks, ports, units, containers, services,
+  return { resources: resources(output.resources || undefined), os: output.os ?? null, cpu: output.cpu ?? null, ram: output.ram ?? null, disks, ports, units, containers, services,
     sites, installed: [...new Set([...installed, ...services.filter(s => kinds.includes(s))])].sort(), signals,
     unavailable: Object.keys(COMMANDS).filter(k => output[k] == null) };
 }

@@ -41,7 +41,7 @@ test('reads legacy rows, AES-GCM credentials, snapshots, templates and versions 
   assert.deepEqual(Buffer.from(inventory.row('legacy').secret), blob);
   assert.equal(inventory.list()[0].protected, true);
   assert.equal(inventory.list()[0].readOnly, true);
-  assert.equal((await inventory.dispatch('history', 'legacy'))[0].created, 100);
+  assert.equal(inventory.latest('legacy').created, 100);
   assert.equal(inventory.plans.templates({})[0].name, 'old');
   assert.equal(inventory.plans.history('legacy')[0].status, 'unknown');
   assert.doesNotMatch(JSON.stringify(inventory.list()), /credential|old-fixture/);
@@ -94,7 +94,8 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
   await close();
   await inventory.dispatch('refresh', id);
   assert.ok(inventory.list()[0].error);
-  assert.equal((await inventory.dispatch('history', id)).length, 2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM current_facts').get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM snapshots').get().n, 0);
   await inventory.dispatch('remove', id);
   assert.equal(db.prepare('SELECT count(*) AS n FROM snapshots').get().n, 0);
 });
