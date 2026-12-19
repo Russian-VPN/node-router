@@ -88,17 +88,22 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
     client.on('ready', () =>
       client.on('session', (accept) =>
         accept().on('exec', (open, deny, info) => {
-          assert.equal(info.command, 'sudo -n python3 -I -');
+          assert.equal(info.command, 'sudo -n /bin/bash --noprofile --norc -s');
           runs++;
           const stream = open();
           let program = '';
-          stream.on('data', (chunk) => (program += chunk.toString()));
-          stream.on('end', () => {
-            assert.ok(program.includes('worker') || program.includes('preflight'));
+          stream.on('data', chunk => {
+            program += chunk.toString();
             assert.ok(!program.includes('sensitive-password'));
-            stream.write('preflight\nnot-safe-for-log\n');
-            stream.exit(0);
-            stream.end('system\ndone\n');
+            const marker = program.match(/\nprintf '\n([a-f0-9-]+):%d\\n' "\$\?"\n$/);
+            if (!marker) return;
+            let code = 0, output = '';
+            if (/systemctl is-active|test -e /.test(program) && !program.includes('sha256sum')) code = 1;
+            if (program.includes('sysctl -n net.ipv4.tcp_congestion_control')) output = 'reno';
+            if (program.includes('sysctl -n net.ipv4.tcp_available')) output = 'reno bbr';
+            if (program.includes('modprobe')) output = 'not-safe-for-log';
+            program = '';
+            stream.write(output + '\n' + marker[1] + ':' + code + '\n');
           });
         }),
       ),
