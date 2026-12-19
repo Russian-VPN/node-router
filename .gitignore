@@ -5,3 +5,5 @@ private/assets/
 
 .venv/
 __pycache__/
+
+.idea/
