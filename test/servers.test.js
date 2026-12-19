@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { Inventory } from '../src/inventory/service.js';
 import { resources } from '../src/inventory/resources.js';
-import { matches, route, visibleServices } from '../web/registry.js';
+import { discoveredRemnaNodes, matches, route, visibleServices } from '../web/registry.js';
 
 test('registry filters address, name and domains only, without selecting the first match', () => {
   const server = {
@@ -154,4 +154,15 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
   assert.equal(result.settings.bbr, true);
   assert.doesNotMatch(JSON.stringify(result), /sensitive-password|not-safe-for-log/);
   assert.ok(result.events.some((e) => e.message === 'Системные настройки'));
+});
+
+test('Remnawave includes SSH discoveries once and excludes panel-only hosts', () => {
+  const node = { id: 'ssh', readOnly: true, facts: { services: ['Docker', 'Remnanode'] } };
+  const installed = { id: 'installed', facts: { installed: ['Remnanode'] } };
+  assert.deepEqual(discoveredRemnaNodes([
+    node, installed,
+    { ...node, id: 'managed', managed: [{ kind: 'remna' }] },
+    { facts: { services: ['Панель Remnawave'] } },
+    { legacy: true },
+  ]), [node, installed]);
 });

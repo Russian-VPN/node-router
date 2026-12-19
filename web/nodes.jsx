@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Action, Badge, Card, Form, JsonPreview, Modal, NodeStatus, PageTemplates, SshFields, Submit, api, date, enc, nodeHealthState, useDialogs, withFingerprint } from './ui.jsx';
 import { DomainCheck, RemnaDeploymentFields } from './deployments.jsx';
+import { discoveredRemnaNodes } from './registry.js';
 import { InstallStages } from './diagnostics.jsx';
 
 const labels = { ready: 'Готова', awaiting_dns: 'Ожидает DNS', pending: 'В очереди', installing: 'Установка', error: 'Ошибка', disabled: 'Синхронизация выключена', prepared: 'Подготовлена' };
 
-function useNodes(path) {
+function useNodes(path, load = api) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   async function reload() {
-    setData(await api(path));
+    setData(await load(path));
     setError('');
   }
   useEffect(() => {
@@ -17,7 +18,7 @@ function useNodes(path) {
     void refresh();
     const timer = setInterval(refresh, 15000);
     return () => clearInterval(timer);
-  }, [path]);
+  }, [path, load]);
   return { data, error, reload, setError };
 }
 
@@ -194,9 +195,19 @@ function HaproxyLog({ path }) {
   </>;
 }
 
-export function Remnawave({ showDetails, target, back }) {
+async function loadRemnawave(path) {
+  const [managed, registry] = await Promise.allSettled([api(path), api('/servers')]);
+  return {
+    nodes: managed.value?.nodes ?? [],
+    discovered: discoveredRemnaNodes(registry.value ?? []),
+    warning: [managed, registry].filter(result => result.status === 'rejected')
+      .map(result => result.reason.message).join(' '),
+  };
+}
+
+export function Remnawave({ showDetails, target, back, openServer }) {
   const { ask } = useDialogs();
-  const { data, error, reload, setError } = useNodes('/remnawave');
+  const { data, error, reload, setError } = useNodes('/remnawave', loadRemnawave);
   const [adding, setAdding] = useState(Boolean(target));
   const [editingPage, setEditingPage] = useState(null);
   async function save(values, fields) {
@@ -211,7 +222,10 @@ export function Remnawave({ showDetails, target, back }) {
     <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Remnawave</h1><p>Установка и управление нодами Remnawave.</p></div><Action className="primary" onClick={back}>К серверам</Action></header>
     <div className="section-heading"><h2>Ноды Remnawave</h2><Action onClick={reload} onError={setError}>Обновить</Action></div>
     {error && <p className="bad" role="alert">{error}</p>}
-    <div className="stack">{data?.nodes.length ? data.nodes.map(node => {
+    {data?.warning && <p className="bad" role="alert">{data.warning}</p>}
+    <div className="stack">
+    {!data && !error && <p role="status">Загрузка…</p>}
+    {data?.nodes.map(node => {
       const path = `/remnawave/nodes/${enc(node.id)}`;
       return <Card key={node.id} className={`node-card node-${nodeHealthState(node)}`}>
         <div className="node-card-heading"><h2>{node.name}</h2><NodeStatus node={node} label={labels[node.status]} /></div>
@@ -228,7 +242,21 @@ export function Remnawave({ showDetails, target, back }) {
            {node.status === 'error' && <Action onClick={async () => { await api(`${path}/retry`, 'POST'); await reload(); }}>Повторить установку</Action>}
            {!node.deploymentId && !['pending', 'installing'].includes(node.status) && <Action className="danger" onClick={async () => { if (await ask('Удалить ноду из панели? Контейнеры на сервере останутся.')) { await api(path, 'DELETE'); await reload(); } }}>Удалить из панели</Action>}</div>
       </Card>;
-    }) : <p className="empty">Ноды Remnawave ещё не добавлены.</p>}</div>
+    })}
+    {data?.discovered.map(server => (
+      <Card key={server.id} className="node-card">
+        <div className="node-card-heading">
+          <h2>{server.name || server.host}</h2>
+          <span className="meta">Обнаружена по SSH</span>
+        </div>
+        <p>{server.host} · SSH {server.sshPort}</p>
+        {server.error && <p className="bad">Последняя проверка не удалась. Показаны сохранённые данные.</p>}
+        <div className="row"><Action onClick={() => openServer(server.id)}>Открыть сервер</Action></div>
+      </Card>
+    ))}
+    {data && !data.warning && !data.nodes.length && !data.discovered.length &&
+      <p className="empty">Ноды Remnawave ещё не добавлены.</p>}
+    </div>
     {adding && <Modal title="Добавить ноду Remnawave" close={() => target ? back() : setAdding(false)}><Form onSave={save}>
       {target ? <p>{target.host} · Ubuntu 24.04 · требуется root или sudo</p> : <SshFields />}<RemnaDeploymentFields draft={target || {}} />
        <Submit>Добавить ноду</Submit>
