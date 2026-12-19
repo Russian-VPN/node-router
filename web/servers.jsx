@@ -1,3 +1,4 @@
+import { checks } from '../src/inventory/checks.js';
 import { useEffect, useState } from 'react';
 import { Action, Form, Modal, SshFields, Submit, api, date, useDialogs, withFingerprint } from './ui.jsx';
 
@@ -191,6 +192,53 @@ function ServerName({ server, reload, open }) {
   );
 }
 
+function ServerChecks({ server }) {
+  const [selected, select] = useState(checks[0][0]);
+  const [results, save] = useState({});
+  const [busy, setBusy] = useState(false);
+  const result = results[selected];
+  const check = checks.find(([key]) => key === selected);
+
+  async function run() {
+    setBusy(true);
+    try {
+      const report = await api('/servers/' + server.id + '/diagnostics', 'POST', { check: selected });
+      save(previous => ({ ...previous, [selected]: report }));
+    } catch (error) {
+      save(previous => ({ ...previous, [selected]: { error: error.message } }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (server.legacy) return <p>Подключите SSH, чтобы выполнять проверки.</p>;
+  if (server.protected) return <p>На защищённом сервере панели запуск команд недоступен.</p>;
+  return (
+    <section className="stack">
+      <h3>Проверка по SSH</h3>
+      <p>Выберите команду, чтобы получить свежие данные с сервера. Проверки не меняют настройки.</p>
+      <div className="row">
+        <select aria-label="Проверка по SSH" value={selected} disabled={busy} onChange={e => select(e.target.value)}>
+          {checks.map(([key, title]) => <option value={key} key={key}>{title}</option>)}
+        </select>
+        <button type="button" disabled={busy} onClick={run}>{busy ? 'Выполняется…' : 'Выполнить'}</button>
+      </div>
+      <pre>$ {check[2]}</pre>
+      <div role="status">
+        {busy ? 'Получаем вывод по SSH…' : result?.error ? <span className="bad">{result.error}</span> : result && (
+          <div className="stack">
+            <span className={result.code === 0 ? 'good' : 'bad'}>
+              {date(result.checked)} · {result.code === 0 ? 'Команда выполнена' :
+                result.code === null ? 'Команда прервана' : 'Код ошибки ' + result.code}
+            </span>
+            <pre>{result.output || 'Нет вывода'}</pre>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Detail({ server: s, tab, href, open, navigate, reload }) {
   const f = s.facts,
     m = f?.resources;
@@ -232,6 +280,7 @@ function Detail({ server: s, tab, href, open, navigate, reload }) {
       </div>
       {tab === 'diagnostics' ? (
         <div className="stack">
+          <ServerChecks key={s.id} server={s} />
           <h3>Последний опрос · {s.checked ? date(s.checked) : '—'}</h3>
           <p>
             Ядро · {m?.kernel || '—'}　 Пользователь · {m?.user || '—'}

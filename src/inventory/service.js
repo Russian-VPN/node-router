@@ -1,3 +1,5 @@
+import { checks } from './checks.js';
+import { usingSSH, command } from './ssh.js';
 import { sample } from './resources.js';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, openSync, closeSync } from 'node:fs';
@@ -33,6 +35,7 @@ export class Inventory {
   #waiting = [];
   #adding = new Set();
   #polling = false;
+  #refreshes = new Map();
 
   constructor(db, key, inspect = collect, transport) {
     this.db = db;
@@ -151,6 +154,8 @@ export class Inventory {
     const id = row.id;
     if (this.busy.has(id)) throw new Problem('Опрос уже выполняется');
     this.busy.add(id);
+    const finished = Promise.withResolvers();
+    this.#refreshes.set(id, finished.promise);
     try {
       let error = null;
       let facts;
@@ -166,6 +171,8 @@ export class Inventory {
       });
     } finally {
       this.busy.delete(id);
+      this.#refreshes.delete(id);
+      finished.resolve();
     }
   }
 
@@ -191,6 +198,25 @@ export class Inventory {
     }
   }
 
+  async diagnose(row, key) {
+    const check = checks.find(([id]) => id === key);
+    if (!check) throw new Problem('Неизвестная проверка');
+    this.busy.add(row.id);
+    try {
+      return await usingSSH(this.connection(row), async client => {
+        const { code, stdout } = await command(client, `( ${check[2]} ) 2>&1`);
+        return { code: code ?? null, output: stdout.trim(), checked: Date.now() };
+      });
+    } catch (error) {
+      if (error instanceof Problem) throw error;
+      if (error.message === 'SSH output limit') throw new Problem('Вывод превышает 64 КиБ');
+      if (error.message === 'SSH command timed out') throw new Problem('Команда не завершилась за 8 секунд');
+      throw new Problem('Не удалось выполнить команду по SSH');
+    } finally {
+      this.busy.delete(row.id);
+    }
+  }
+
   async dispatch(op, id, data = {}) {
     if (op === 'templates') return this.plans.templates(data);
     if (op === 'preview') return this.plans.preview(data);
@@ -198,12 +224,16 @@ export class Inventory {
     if (op === 'versions') return this.plans.history(id);
     if (op === 'list') return this.list();
     if (op === 'add') return this.add(data);
+    // Re-read protection flags after the current inspection finishes.
+    if (op === 'diagnostics' && this.#refreshes.has(id)) await this.#refreshes.get(id);
     const row = this.row(id);
     if (!row) throw new Problem('Подключение не найдено');
     if (op === 'refresh') await this.refresh(row);
     else if (op === 'metrics') return this.metrics(row);
     else {
-      if (row.protected || this.busy.has(id)) throw new Problem('Сервер панели защищён или выполняется операция');
+      if (row.protected) throw new Problem('Сервер панели защищён');
+      if (this.busy.has(id)) throw new Problem('На сервере уже выполняется операция. Повторите позже.');
+      if (op === 'diagnostics') return this.diagnose(row, data.check);
       if (op === 'edit') this.db.prepare('UPDATE servers SET metadata=? WHERE id=?').run(JSON.stringify(metadata({ ...asJSON(row.metadata), ...data })), id);
       else if (op === 'remove') { this.samples.delete(id); this.db.prepare('DELETE FROM servers WHERE id=?').run(id); }
       else if (op === 'install_connection') {

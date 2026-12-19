@@ -217,3 +217,4 @@ pre { margin:0; max-height:340px; overflow:auto; padding:16px; color:#c2d5bd; bo
 .server-icon.save { color:var(--accent) }
 .server-icon.trash:hover { color:#ffb4ae; background:#3b2325 }
 @media(max-width:480px){.server-icon { width:34px }.server-name,.server-name-form .react-fieldset { gap:2px }}
+.server-detail select[aria-label="Проверка по SSH"] { flex:1 1 260px; }

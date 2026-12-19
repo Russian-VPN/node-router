@@ -88,6 +88,13 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
     client.on('ready', () =>
       client.on('session', (accept) =>
         accept().on('exec', (open, deny, info) => {
+          if (info.command === '( ss -lntup ) 2>&1') {
+            const stream = open();
+            stream.write('LISTEN :443');
+            stream.exit(0);
+            stream.end();
+            return;
+          }
           assert.equal(info.command, 'sudo -n /bin/bash --noprofile --norc -s');
           runs++;
           const stream = open();
@@ -125,6 +132,14 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
     authType: 'password',
     fingerprint,
   });
+  await assert.rejects(service.dispatch('diagnostics', id, { check: 'ports; id' }), /Неизвестная проверка/);
+  const [, report] = await Promise.all([
+    service.dispatch('refresh', id),
+    service.dispatch('diagnostics', id, { check: 'ports', command: 'id' }),
+  ]);
+  assert.equal(report.output, 'LISTEN :443');
+  assert.equal(report.code, 0);
+  assert.equal(service.busy.has(id), false);
   const routes = {};
   actionRoutes(
     { post: (path, fn) => (routes['POST ' + path] = fn), get: (path, fn) => (routes['GET ' + path] = fn) },
