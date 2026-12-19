@@ -173,7 +173,14 @@ export class Inventory {
     if (this.#polling) return;
     this.#polling = true;
     try {
-      const due = this.db.prepare('SELECT * FROM servers WHERE checked < ? OR (error IS NULL AND NOT EXISTS (SELECT 1 FROM current_facts WHERE server=servers.id))').all(Date.now() - 900000);
+      const now = Date.now();
+      const due = this.db.prepare(`
+        SELECT id FROM servers
+        WHERE checked <= ?
+           OR (error IS NOT NULL AND checked <= ?)
+           OR (error IS NULL AND NOT EXISTS (SELECT 1 FROM current_facts WHERE server=servers.id))
+        ORDER BY checked
+      `).all(now - 60_000, now - 30_000);
       for (let offset = 0; offset < due.length; offset += 5) {
         const batch = due.slice(offset, offset + 5).map(row => this.row(row.id)).filter(Boolean);
         const results = await Promise.allSettled(batch.map(row => this.refresh(row)));
@@ -197,7 +204,7 @@ export class Inventory {
     else if (op === 'metrics') return this.metrics(row);
     else {
       if (row.protected || this.busy.has(id)) throw new Problem('Сервер панели защищён или выполняется операция');
-      if (op === 'edit') this.db.prepare('UPDATE servers SET metadata=? WHERE id=?').run(JSON.stringify(metadata(data)), id);
+      if (op === 'edit') this.db.prepare('UPDATE servers SET metadata=? WHERE id=?').run(JSON.stringify(metadata({ ...asJSON(row.metadata), ...data })), id);
       else if (op === 'remove') { this.samples.delete(id); this.db.prepare('DELETE FROM servers WHERE id=?').run(id); }
       else if (op === 'install_connection') {
         if (asJSON(row.metadata).readOnly !== false) throw new Problem('Подключение доступно только для чтения');

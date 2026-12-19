@@ -12,7 +12,7 @@ export function startInventory() {
   inventory = openInventory();
   const poll = () => inventory.poll().catch(() => console.error('Inventory polling failed'));
   void poll();
-  setInterval(poll, 60000).unref();
+  setInterval(poll, 5000).unref();
 }
 
 async function run(op, id, body) {

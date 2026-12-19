@@ -143,7 +143,10 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
   };
   const submit = () => routes['POST /servers/:id/actions'](req, res);
   await assert.rejects(submit, { status: 403 });
-  await service.dispatch('edit', id, { readOnly: false });
+  await service.dispatch('edit', id, { readOnly: false, group: 'EU' });
+  await service.dispatch('edit', id, { name: 'New name' });
+  assert.equal(service.list()[0].name, 'New name');
+  assert.equal(service.list()[0].group, 'EU');
   await submit();
   const job = result.id;
   await submit();
@@ -165,4 +168,33 @@ test('Remnawave includes SSH discoveries once and excludes panel-only hosts', ()
     { facts: { services: ['Панель Remnawave'] } },
     { legacy: true },
   ]), [node, installed]);
+});
+
+test('poll retries SSH errors after 30 seconds and healthy servers after a minute', async t => {
+  const { Problem } = await import('../src/inventory/problem.js');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  let calls = 0;
+  const registry = new Inventory(db, Buffer.alloc(32), async () => {
+    if (++calls === 2) throw new Problem('SSH unavailable');
+    return { services: [], cpu: calls };
+  });
+  await registry.add({
+    host: '192.0.2.5', sshPort: 22, login: 'root', authType: 'password',
+    credential: 'fixture', fingerprint: 'SHA256:' + 'x'.repeat(43),
+  });
+  t.mock.timers.tick(59999);
+  await registry.poll();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  await registry.poll();
+  assert.equal(registry.list()[0].error, 'SSH unavailable');
+  t.mock.timers.tick(29999);
+  await registry.poll();
+  assert.equal(calls, 2);
+  t.mock.timers.tick(1);
+  await registry.poll();
+  assert.equal(registry.list()[0].error, null);
+  assert.equal(registry.list()[0].facts.cpu, 3);
 });
