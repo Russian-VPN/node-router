@@ -24,7 +24,7 @@ function Panel() {
   const [target, setTarget] = useState(null);
   const [tools, toggle] = useState(false);
   function navigate(id, server = null) {
-    if(id==="servers")location.hash="#/servers";
+    if (id === 'servers') location.hash = server ? `#/servers/${server.id}/overview` : '#/servers';
     setTarget(server);
     setPage(id);
     setError('');
@@ -79,7 +79,7 @@ function Panel() {
       {page === 'deployments' && <Deployments data={overview.deployments} nodes={overview.nodes} refresh={refreshDeployments} add={addDeployment} changeModel={target => setModal({ kind:'deployment', target })} editNote={editNote} openCdn={() => setPage('cdn')} openRemna={() => setPage('remna')} showDetails={showDetails} openDiagnostics={openDiagnostics} />}
       {page === 'accounts' && <Accounts addDeployment={addDeployment} editNote={editNote} deploymentsChanged={refreshDeployments} />}
       {page === 'cdn' && <Cdn target={target} back={() => navigate("servers")} showDetails={showDetails} />}
-      {page === 'remna' && <Remnawave target={target} back={() => navigate("servers")} showDetails={showDetails} />}
+      {page === 'remna' && <Remnawave openServer={id => navigate('servers', { id })} target={target} back={() => navigate("servers")} showDetails={showDetails} />}
       {page === 'settings' && <Settings />}
     </main>
     {modal?.kind === 'deployment' && <DeploymentEditor account={modal.account} target={modal.target} close={close} onSaved={async () => { await refreshDeployments(); setPage('deployments'); }} />}

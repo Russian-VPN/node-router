@@ -15,3 +15,10 @@ export function route(hash) {
 }
 
 export const visibleServices = ['Remnanode', 'Xray', 'Nginx', 'Caddy', 'HAProxy'];
+
+export function discoveredRemnaNodes(servers) {
+  return servers.filter(({ facts, managed }) =>
+    (facts?.services?.includes('Remnanode') || facts?.installed?.includes('Remnanode')) &&
+    !managed?.some(node => node.kind === 'remna')
+  );
+}

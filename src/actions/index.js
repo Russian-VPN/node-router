@@ -1,5 +1,6 @@
 import { randomInt, randomUUID, createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { withShell } from './shell.js';
+import { runAction } from './worker.js';
 import { isIPv4 } from 'node:net';
 import { resolve4 } from 'node:dns/promises';
 import { config, remnaNodes } from '../store.js';
@@ -9,7 +10,6 @@ import { session } from '../auth.js';
 import { scriptDecoys } from '../decoys.js';
 import { command, usingSSH } from '../inventory/ssh.js';
 
-const worker = readFileSync(new URL('./worker.py', import.meta.url), 'utf8');
 const actions = [
   'docker',
   'create',
@@ -126,22 +126,11 @@ async function execute(ssh, data, log) {
     const ips = [...new Set(await resolve4(data.domain).catch(() => []))];
     if (ips.length !== 1 || ips[0] !== ssh.host) throw new ApiError(400, 'Домен должен указывать на ' + ssh.host);
   }
-  let buffer = '';
-  const result = await usingSSH(ssh, (client) =>
-    command(client, ssh.login === 'root' ? 'python3 -I -' : 'sudo -n python3 -I -', {
-      input: 'import json\nrequest=json.loads(' + JSON.stringify(JSON.stringify(data)) + ')\n' + worker,
-      timeout: 900000,
-      onChunk(chunk) {
-        buffer += chunk.toString();
-        const lines = buffer.split('\n');
-        buffer = lines.pop();
-        for (const line of lines) if (Object.hasOwn(stages, line)) log(stages[line]);
-      },
-    }),
+  await usingSSH(ssh, client =>
+    withShell(client, ssh.login === 'root', (send, openLock) =>
+      runAction(data, name => log(stages[name]), send, openLock),
+    ),
   );
-  if (result.code === 3) throw new ApiError(409, 'Операция отменена. Уже выполненные шаги сохранены.');
-  if (result.code !== 0 || !result.stdout.endsWith('done\n'))
-    throw new ApiError(422, 'Шаг не завершён. Проверьте зависимости и права на сервере.');
 }
 
 function update(settings, data) {

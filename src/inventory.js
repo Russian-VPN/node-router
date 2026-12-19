@@ -12,7 +12,7 @@ export function startInventory() {
   inventory = openInventory();
   const poll = () => inventory.poll().catch(() => console.error('Inventory polling failed'));
   void poll();
-  setInterval(poll, 60000).unref();
+  setInterval(poll, 5000).unref();
 }
 
 async function run(op, id, body) {
@@ -70,6 +70,7 @@ export function inventoryRoutes(api) {
   api.post('/servers', async (req, res) => res.status(201).json(await run('add', null, req.body)));
   api.patch('/servers/:id', async (req, res) => res.json(await run('edit', req.params.id, req.body)));
   api.delete('/servers/:id', async (req, res) => res.json(await run('remove', req.params.id)));
+  api.post('/servers/:id/diagnostics', async (req, res) => res.json(await run('diagnostics', req.params.id, req.body)));
   api.post('/servers/:id/refresh', async (req, res) => res.json(await run('refresh', req.params.id)));
   api.get('/servers/:id/metrics', async (req, res) => res.json(await run('metrics', req.params.id)));
 }

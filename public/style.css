@@ -281,3 +281,19 @@ pre { margin:0; max-height:340px; overflow:auto; padding:16px; color:#c2d5bd; bo
 .server-controls{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}
 .server-controls button[aria-pressed=true]{border-color:var(--accent)}
 @media(max-width:620px){.server-controls{grid-template-columns:1fr}.server-entry{font-size:13px;padding:9px}.server-tabs{gap:10px;font-size:13px}}
+.server-name,.server-name-form .react-fieldset {
+  display:flex; align-items:center; gap:4px; height:52px; margin:7px 0; min-width:0;
+}
+.server-name h1,.server-name-form input {
+  font-size:clamp(24px,3.2vw,40px); font-weight:650; line-height:1.2; letter-spacing:-.045em;
+  margin:0; padding:0; border:0; min-width:0;
+}
+.server-name h1 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.server-name-form input { flex:1; height:100%; border-radius:4px; background:transparent; outline:none; box-shadow:inset 0 -2px var(--accent) }
+.server-icon { flex:none; color:var(--muted); background:transparent; border-color:transparent; padding:0; width:40px }
+.server-icon.locked,.server-icon.unlocked,.server-name > button:last-child:not(.server-icon) { margin-left:auto }
+.server-icon:hover { color:var(--text) }
+.server-icon.save { color:var(--accent) }
+.server-icon.trash:hover { color:#ffb4ae; background:#3b2325 }
+@media(max-width:480px){.server-icon { width:34px }.server-name,.server-name-form .react-fieldset { gap:2px }}
+.server-detail select[aria-label="Проверка по SSH"] { flex:1 1 260px; }
