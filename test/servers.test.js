@@ -3,7 +3,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { Inventory } from '../src/inventory/service.js';
 import { resources } from '../src/inventory/resources.js';
-import { matches, route, visibleServices } from '../web/registry.js';
+import { discoveredRemnaNodes, matches, route, visibleServices } from '../web/registry.js';
 
 test('registry filters address, name and domains only, without selecting the first match', () => {
   const server = {
@@ -88,17 +88,29 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
     client.on('ready', () =>
       client.on('session', (accept) =>
         accept().on('exec', (open, deny, info) => {
-          assert.equal(info.command, 'sudo -n python3 -I -');
+          if (info.command === '( ss -lntup ) 2>&1') {
+            const stream = open();
+            stream.write('LISTEN :443');
+            stream.exit(0);
+            stream.end();
+            return;
+          }
+          assert.equal(info.command, 'sudo -n /bin/bash --noprofile --norc -s');
           runs++;
           const stream = open();
           let program = '';
-          stream.on('data', (chunk) => (program += chunk.toString()));
-          stream.on('end', () => {
-            assert.ok(program.includes('worker') || program.includes('preflight'));
+          stream.on('data', chunk => {
+            program += chunk.toString();
             assert.ok(!program.includes('sensitive-password'));
-            stream.write('preflight\nnot-safe-for-log\n');
-            stream.exit(0);
-            stream.end('system\ndone\n');
+            const marker = program.match(/\nprintf '\n([a-f0-9-]+):%d\\n' "\$\?"\n$/);
+            if (!marker) return;
+            let code = 0, output = '';
+            if (/systemctl is-active|test -e /.test(program) && !program.includes('sha256sum')) code = 1;
+            if (program.includes('sysctl -n net.ipv4.tcp_congestion_control')) output = 'reno';
+            if (program.includes('sysctl -n net.ipv4.tcp_available')) output = 'reno bbr';
+            if (program.includes('modprobe')) output = 'not-safe-for-log';
+            program = '';
+            stream.write(output + '\n' + marker[1] + ':' + code + '\n');
           });
         }),
       ),
@@ -120,6 +132,14 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
     authType: 'password',
     fingerprint,
   });
+  await assert.rejects(service.dispatch('diagnostics', id, { check: 'ports; id' }), /Неизвестная проверка/);
+  const [, report] = await Promise.all([
+    service.dispatch('refresh', id),
+    service.dispatch('diagnostics', id, { check: 'ports', command: 'id' }),
+  ]);
+  assert.equal(report.output, 'LISTEN :443');
+  assert.equal(report.code, 0);
+  assert.equal(service.busy.has(id), false);
   const routes = {};
   actionRoutes(
     { post: (path, fn) => (routes['POST ' + path] = fn), get: (path, fn) => (routes['GET ' + path] = fn) },
@@ -138,7 +158,10 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
   };
   const submit = () => routes['POST /servers/:id/actions'](req, res);
   await assert.rejects(submit, { status: 403 });
-  await service.dispatch('edit', id, { readOnly: false });
+  await service.dispatch('edit', id, { readOnly: false, group: 'EU' });
+  await service.dispatch('edit', id, { name: 'New name' });
+  assert.equal(service.list()[0].name, 'New name');
+  assert.equal(service.list()[0].group, 'EU');
   await submit();
   const job = result.id;
   await submit();
@@ -149,4 +172,44 @@ test('new actions use pinned SSH, enforce read-only mode, stream safe stages and
   assert.equal(result.settings.bbr, true);
   assert.doesNotMatch(JSON.stringify(result), /sensitive-password|not-safe-for-log/);
   assert.ok(result.events.some((e) => e.message === 'Системные настройки'));
+});
+
+test('Remnawave includes SSH discoveries once and excludes panel-only hosts', () => {
+  const node = { id: 'ssh', readOnly: true, facts: { services: ['Docker', 'Remnanode'] } };
+  const installed = { id: 'installed', facts: { installed: ['Remnanode'] } };
+  assert.deepEqual(discoveredRemnaNodes([
+    node, installed,
+    { ...node, id: 'managed', managed: [{ kind: 'remna' }] },
+    { facts: { services: ['Панель Remnawave'] } },
+    { legacy: true },
+  ]), [node, installed]);
+});
+
+test('poll retries SSH errors after 30 seconds and healthy servers after a minute', async t => {
+  const { Problem } = await import('../src/inventory/problem.js');
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  let calls = 0;
+  const registry = new Inventory(db, Buffer.alloc(32), async () => {
+    if (++calls === 2) throw new Problem('SSH unavailable');
+    return { services: [], cpu: calls };
+  });
+  await registry.add({
+    host: '192.0.2.5', sshPort: 22, login: 'root', authType: 'password',
+    credential: 'fixture', fingerprint: 'SHA256:' + 'x'.repeat(43),
+  });
+  t.mock.timers.tick(59999);
+  await registry.poll();
+  assert.equal(calls, 1);
+  t.mock.timers.tick(1);
+  await registry.poll();
+  assert.equal(registry.list()[0].error, 'SSH unavailable');
+  t.mock.timers.tick(29999);
+  await registry.poll();
+  assert.equal(calls, 2);
+  t.mock.timers.tick(1);
+  await registry.poll();
+  assert.equal(registry.list()[0].error, null);
+  assert.equal(registry.list()[0].facts.cpu, 3);
 });
