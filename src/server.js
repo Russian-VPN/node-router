@@ -469,6 +469,9 @@ app.get(['/', '/index.html', '/login'], (req, res) => {
   if (req.path === '/login' && authenticated) return res.redirect('/');
   res.sendFile(fileURLToPath(new URL(authenticated ? '../private/panel.html' : '../public/index.html', import.meta.url)));
 });
+app.get('/map-globe.js', auth, (_req, res) => {
+  res.set('Cache-Control', 'no-cache').sendFile(fileURLToPath(new URL('../private/assets/map-globe.js', import.meta.url)));
+});
 app.get('/panel.js', auth, (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(fileURLToPath(new URL('../private/assets/panel.js', import.meta.url)));

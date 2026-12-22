@@ -1,0 +1,29 @@
+Earth imagery courtesy of NASA. These reference maps represent historical
+observations. The lighting and glow have been stylized for Node Router.
+NASA does not sponsor or endorse this software.
+
+day.webp
+  Blue Marble Next Generation, topography, August 2004
+  NASA Earth Observatory and Reto Stöckli, NASA GSFC
+  https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography/
+  world.topo.200408.3x5400x2700.jpg converted to 4096 × 2048 WebP
+
+night.jpg and fallback.webp
+  Black Marble 2016, night lights and color composite
+  NASA Earth Observatory, Joshua Stevens, Suomi NPP VIIRS data from
+  Miguel Román, NASA GSFC
+  https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+  BlackMarble_2016_01deg_gray.jpg unchanged
+  BlackMarble_2016_01deg.jpg converted to 2560 × 1280 WebP
+
+clouds.webp
+  Blue Marble cloud composite by Reto Stöckli, NASA GSFC, and Robert Simmon
+  https://visibleearth.nasa.gov/images/57747/blue-marble-clouds/77558l
+  cloud_combined_2048.jpg converted to 2048 × 1024 WebP
+  Source JPEG mirrored at
+  https://github.com/voltura/voltura-worlds/blob/main/assets/orbit/earth-clouds.jpg
+  SHA-256 daddaad84d7a33bbbc86cdda3f591099f57cee8607b7bcf3b67eb7e4f7a1c793
+
+NASA image reuse guidelines
+https://science.nasa.gov/earth/faq/
+https://www.nasa.gov/nasa-brand-center/images-and-media/

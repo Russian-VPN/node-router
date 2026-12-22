@@ -1,6 +1,7 @@
+import { mapLocationRoutes } from './map-locations.js';
 import { actionRoutes } from './actions/index.js';
 import { ApiError } from './providers.js';
-import { nodes, remnaNodes, deployments } from './store.js';
+import { config, nodes, remnaNodes, deployments } from './store.js';
 import { openInventory } from './inventory/service.js';
 import { Problem } from './inventory/problem.js';
 
@@ -38,7 +39,7 @@ function mergeManaged(items) {
       server = { id: kind + '-' + node.id, host, sshPort: port, name: name || host, group: 'Панель', tags: '', legacy: true };
       items.push(server);
     }
-    (server.managed ||= []).push({ kind, nodeId: node.id, status: node.status, mode: node.mode,
+    (server.managed ||= []).push({ kind, nodeId: node.id, status: node.status, mode: node.mode, health: node.health && { state: node.health.state, checkedAt: node.health.checkedAt },
       port: node.listenPort, transportPort: node.transportPort, domain: node.domain });
   }
   for (const d of deployments.all()) if (!['deleted','create_failed'].includes(d.status))
@@ -66,10 +67,16 @@ export function inventoryRoutes(api) {
   api.post('/automation/preview', async (req,res) => res.json(await run('preview', null, req.body)));
   api.post('/automation/apply', async (req,res) => res.json(await run('apply', null, req.body)));
   api.get('/servers/:id/versions', async (req,res) => res.json(await run('versions', req.params.id)));
-  api.get('/servers', async (_req, res) => res.json(mergeManaged(await run('list'))));
+  const listServers = async () => mergeManaged(await run('list'));
+  mapLocationRoutes(api, listServers);
+  api.get('/servers', async (_req, res) => res.json(await listServers()));
   api.post('/servers', async (req, res) => res.status(201).json(await run('add', null, req.body)));
   api.patch('/servers/:id', async (req, res) => res.json(await run('edit', req.params.id, req.body)));
-  api.delete('/servers/:id', async (req, res) => res.json(await run('remove', req.params.id)));
+  api.delete('/servers/:id', async (req, res) => {
+    const result = await run('remove', req.params.id);
+    config.delete('map-location:' + req.params.id);
+    res.json(result);
+  });
   api.post('/servers/:id/refresh', async (req, res) => res.json(await run('refresh', req.params.id)));
   api.get('/servers/:id/metrics', async (req, res) => res.json(await run('metrics', req.params.id)));
 }

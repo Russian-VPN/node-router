@@ -7,10 +7,12 @@ import { Settings } from './settings.jsx';
 import { Diagnostics } from './diagnostics.jsx';
 import { Action, DialogProvider, Form, Modal, Submit, api } from './ui.jsx';
 
+import { NetworkMap } from './network-map.jsx';
 import { Servers } from './servers.jsx';
 
 const navigation = [
   ['servers','Серверы','M3 3h18v7H3z M3 14h18v7H3z M6 6h2 M6 17h2'],
+  ['map', 'Карта сети', 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18z M3 12h18 M12 3c-5 4-5 14 0 18 5-4 5-14 0-18z'],
   ['deployments', 'Развёртывания', 'M4 4h16v6H4z M4 14h16v6H4z M7 7h2 M7 17h2'],
   ['accounts', 'Аккаунты', 'M3 7l9-4 9 4-9 4-9-4z M3 12l9 4 9-4 M3 17l9 4 9-4'],
   ['cdn', 'Серверы / CDN', 'M3 12h18 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 3c-5 4-5 14 0 18 5-4 5-14 0-18z'],
@@ -18,18 +20,33 @@ const navigation = [
   ['settings', 'Настройки', 'M4 7h5m6 0h5 M4 17h10m6 0h1 M15 7a3 3 0 1 0-6 0 3 3 0 0 0 6 0z M20 17a3 3 0 1 0-6 0 3 3 0 0 0 6 0z'],
 ];
 
+const primary = ['servers', 'map', 'settings'];
+const atMap = () => location.hash === '#/map';
+
 function Panel() {
   const [user, setUser] = useState(null);
-  const [page, setPage] = useState('servers');
+  const [page, setPage] = useState(atMap() ? 'map' : 'servers');
   const [target, setTarget] = useState(null);
   const [tools, toggle] = useState(false);
   function navigate(id, server = null) {
-    if(id==="servers")location.hash="#/servers";
+    if (id === 'servers' || id === 'map') location.hash = '#/' + id;
+    else if (atMap()) history.replaceState(null, '', location.pathname + location.search);
     setTarget(server);
     setPage(id);
     setError('');
-    toggle(!['servers','settings'].includes(id));
+    toggle(!primary.includes(id));
   }
+  useEffect(() => {
+    const followMap = () => {
+      if (atMap() || page === 'map') {
+        setPage(atMap() ? 'map' : 'servers');
+        setError('');
+        toggle(false);
+      }
+    };
+    window.addEventListener('hashchange', followMap);
+    return () => window.removeEventListener('hashchange', followMap);
+  }, [page]);
   const [overview, setOverview] = useState({ deployments: [], nodes: [] });
   const [modal, setModal] = useState(null);
   const [error, setError] = useState('');
@@ -59,7 +76,7 @@ function Panel() {
   if (!user) return <main><p role="status">{error || 'Загрузка панели…'}</p></main>;
   return <div id="shell">
     <aside><div className="brand"><span className="mark" aria-hidden="true">NR</span><div>Node Router</div></div>
-      <nav aria-label="Разделы">{navigation.filter(([id]) => tools || id === "servers" || id === "settings").map(([id, label, icon]) => <button type="button" key={id} className={page === id ? 'selected' : undefined} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
+      <nav aria-label="Разделы">{navigation.filter(([id]) => tools || primary.includes(id)).map(([id, label, icon]) => <button type="button" key={id} className={page === id ? 'selected' : undefined} aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
         <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d={icon} /></svg>{label}
       </button>)}<button aria-expanded={tools} onClick={() => toggle(!tools)}>{tools ? "▾" : "▸"}　Инструменты</button></nav>
       <div className="account-footer">
@@ -73,7 +90,8 @@ function Panel() {
         <Action onClick={async () => { await api('/auth/logout', 'POST'); location.replace('/login'); }}>Выйти</Action>
       </div>
     </aside>
-    <main>
+    <main className={page === 'map' ? 'map-main' : undefined}>
+      {page === 'map' && <NetworkMap />}
       {error && <p role="alert" className="bad">{error}</p>}
       {page === 'servers' && <Servers navigate={navigate} />}
       {page === 'deployments' && <Deployments data={overview.deployments} nodes={overview.nodes} refresh={refreshDeployments} add={addDeployment} changeModel={target => setModal({ kind:'deployment', target })} editNote={editNote} openCdn={() => setPage('cdn')} openRemna={() => setPage('remna')} showDetails={showDetails} openDiagnostics={openDiagnostics} />}

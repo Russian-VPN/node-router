@@ -860,6 +860,8 @@ test('panel serves UI, enforces authentication and origin, and generates passkey
     assert.match((await request('/favicon.svg')).headers.get('content-type'), /^image\/svg\+xml/);
     assert.doesNotMatch(loginPage, /id="shell"|data-page|deploy-dialog|account-dialog|panel\.js/);
     assert.equal((await request('/panel.js')).status, 401);
+    assert.equal((await request('/map-globe.js')).status, 401);
+    assert.equal((await request('/api/map/locations')).status, 401);
     assert.equal((await request('/private/panel.html')).status, 404);
     assert.equal((await request('/vendor/webauthn.js')).status, 200);
     assert.equal((await request('/vendor/flags/flags/4x3/de.svg')).status, 200);
@@ -875,6 +877,9 @@ test('panel serves UI, enforces authentication and origin, and generates passkey
     assert.equal((await request('/api/servers')).status, 401);
     const registry = await request('/api/servers', { headers: { Cookie } });
     assert.equal(registry.status, 200);
+    assert.equal((await request('/map-globe.js', { headers: { Cookie } })).status, 200);
+    assert.equal((await request('/api/map/locations', { headers: { Cookie } })).status, 200);
+    assert.equal((await request('/api/map/locations/not-found', { method: 'PUT', headers: { Cookie } })).status, 403);
     assert.ok(Array.isArray(await registry.json()));
     assert.equal((await request('/api/servers', { method: 'POST', headers: { Cookie } })).status, 403);
     const templatePath = '/api/automation/templates';

@@ -1,7 +1,9 @@
 import { build } from 'esbuild';
 
 await build({
-  entryPoints: { login: 'web/login.jsx', panel: 'web/panel.jsx' },
+  entryPoints: { login: 'web/login.jsx', panel: 'web/panel.jsx', 'map-globe': 'web/map-globe.js' },
+  format: 'esm',
+  external: ['/map-globe.js'],
   outdir: 'private/assets',
   bundle: true,
   minify: true,
