@@ -472,6 +472,9 @@ app.get(['/', '/index.html', '/login'], (req, res) => {
 app.get('/map-globe.js', auth, (_req, res) => {
   res.set('Cache-Control', 'no-cache').sendFile(fileURLToPath(new URL('../private/assets/map-globe.js', import.meta.url)));
 });
+app.get('/panel.css', auth, (_req, res) => {
+  res.set('Cache-Control', 'no-cache').sendFile(fileURLToPath(new URL('../private/assets/panel.css', import.meta.url)));
+});
 app.get('/panel.js', auth, (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(fileURLToPath(new URL('../private/assets/panel.js', import.meta.url)));

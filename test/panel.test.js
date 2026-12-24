@@ -861,6 +861,8 @@ test('panel serves UI, enforces authentication and origin, and generates passkey
     assert.doesNotMatch(loginPage, /id="shell"|data-page|deploy-dialog|account-dialog|panel\.js/);
     assert.equal((await request('/panel.js')).status, 401);
     assert.equal((await request('/map-globe.js')).status, 401);
+    assert.equal((await request('/panel.css')).status, 401);
+    assert.equal((await request('/api/flow')).status, 401);
     assert.equal((await request('/api/map/locations')).status, 401);
     assert.equal((await request('/private/panel.html')).status, 404);
     assert.equal((await request('/vendor/webauthn.js')).status, 200);
@@ -882,6 +884,10 @@ test('panel serves UI, enforces authentication and origin, and generates passkey
     assert.equal((await request('/api/map/locations/not-found', { method: 'PUT', headers: { Cookie } })).status, 403);
     assert.ok(Array.isArray(await registry.json()));
     assert.equal((await request('/api/servers', { method: 'POST', headers: { Cookie } })).status, 403);
+    assert.equal((await request('/panel.css', { headers: { Cookie } })).status, 200);
+    assert.equal((await request('/api/flow', { headers: { Cookie } })).status, 200);
+    assert.equal((await request('/api/flow', { method: 'PUT', headers: { Cookie } })).status, 403);
+    assert.equal((await request('/api/flow/apply-cdn', { method: 'POST', headers: { Cookie } })).status, 403);
     const templatePath = '/api/automation/templates';
     assert.equal((await request(templatePath)).status, 401);
     const configHeaders = { Cookie, Origin: origin, 'Content-Type': 'application/json' };

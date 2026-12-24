@@ -1,0 +1,190 @@
+// Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
+export const kinds = {
+  gateway: 'Balanced Gateway', internet: 'Интернет',
+  entry: 'Входная нода', transit: 'Транзитная нода', ingress: 'Внешний вход',
+  haproxy: 'HAProxy', external: 'Внешний транзит', warp: 'WARP-выход',
+  proxy: 'Внешний прокси', cdn: 'CDN', block: 'Блокировка', openflux: 'OpenFlux',
+};
+export const fixed = kind => ['gateway', 'internet'].includes(kind);
+export const router = kind => ['entry', 'transit'].includes(kind);
+export const exit = kind => ['warp', 'proxy', 'external', 'openflux'].includes(kind);
+export const front = kind => ['haproxy', 'ingress', 'cdn'].includes(kind);
+export const fields = {
+  geosite: 'GeoSite', geoip: 'GeoIP', domain: 'Домен', port: 'Порт', network: 'Сеть',
+};
+export const byPriority = (a, b) => b.priority - a.priority;
+
+export function newBlock(kind, id, x, y) {
+  const node = { id, kind, name: kinds[kind], x, y };
+  if (router(kind)) Object.assign(node, { servers: [], port: 443, inbound: kind + '-in', sni: '' });
+  if (kind === 'ingress' || kind === 'cdn') Object.assign(node, { host: '', port: 443 });
+  if (kind === 'transit' || kind === 'block' || exit(kind) || kind === 'internet')
+    node.tag = kind === 'internet' ? 'direct' : kind;
+  return node;
+}
+
+export function emptyGraph() {
+  return { nodes: [newBlock('gateway', 'gateway', 0, 0), newBlock('internet', 'internet', 840, 0)], edges: [] };
+}
+
+const validPort = n => Number.isInteger(n) && n >= 1 && n <= 65535;
+const domain = value => value.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(value);
+const validTag = value => typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,80}$/.test(value);
+const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
+function check(ok, message) {
+  if (!ok) throw new Error(message);
+}
+function parseNode(n) {
+  check(isObject(n) && typeof n.kind === 'string' && Object.hasOwn(kinds, n.kind), 'Неизвестный блок');
+  check(validTag(n.id) && (fixed(n.kind) ? n.id === n.kind : !fixed(n.id)), 'Неверный идентификатор блока');
+  check([n.x, n.y].every(v => Number.isFinite(v) && Math.abs(v) <= 100000), 'Проверьте положение блока');
+  check(typeof n.name === 'string' && n.name.trim() && n.name.length <= 64 && !/\p{Cc}/u.test(n.name), 'Укажите название блока до 64 символов');
+  const node = newBlock(n.kind, n.id, Math.round(n.x), Math.round(n.y));
+  node.name = n.name.trim();
+  if ('servers' in node) {
+    check(Array.isArray(n.servers) && n.servers.length <= (n.kind === 'entry' ? 32 : 1)
+      && n.servers.every(validTag), 'Проверьте список серверов');
+    node.servers = [...new Set(n.servers)];
+    check(typeof n.sni === 'string' && (!n.sni || domain(n.sni)), 'Укажите домен SNI без протокола и пути');
+    node.sni = n.sni.toLowerCase();
+  }
+  if ('host' in node) {
+    check(typeof n.host === 'string' && (domain(n.host) || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(n.host)
+      && n.host.split('.').every(part => Number(part) <= 255)), 'Укажите домен или IPv4 входа');
+    node.host = n.host.toLowerCase();
+  }
+  if ('port' in node) {
+    check(validPort(n.port), 'Укажите порт от 1 до 65535');
+    node.port = n.port;
+  }
+  for (const key of ['tag', 'inbound']) if (key in node) {
+    check(validTag(n[key]), 'Тег Xray должен содержать от 1 до 80 латинских букв, цифр, точек, дефисов или подчёркиваний');
+    node[key] = n[key];
+  }
+  return node;
+}
+
+function parseCondition(row) {
+  check(isObject(row) && typeof row.type === 'string' && Object.hasOwn(fields, row.type), 'Выберите тип условия');
+  const { type, values } = row;
+  check(Array.isArray(values) && values.length && values.length <= 64, 'Укажите от 1 до 64 значений условия');
+  const valid = {
+    geosite: v => /^[a-z0-9_][a-z0-9_.-]*(?:@!?[a-z0-9_-]+)?$/.test(v),
+    geoip: v => /^[a-z0-9_][a-z0-9_-]*$/.test(v),
+    domain,
+    network: v => ['tcp', 'udp'].includes(v),
+    port: v => {
+      const [a, b = a] = v.split('-').map(Number);
+      return /^\d{1,5}(-\d{1,5})?$/.test(v) && validPort(a) && validPort(b) && a <= b;
+    },
+  };
+  const normalized = values.map(value => {
+    check(typeof value === 'string' && value.length <= 253 && valid[type](value.trim().toLowerCase()), 'Проверьте значения поля «' + fields[type] + '»');
+    return value.trim().toLowerCase();
+  });
+  return { type, values: [...new Set(normalized)] };
+}
+
+export function canLink(from, to) {
+  if (from === 'gateway') return front(to) || to === 'entry';
+  if (front(from)) return to === 'entry';
+  if (router(from)) return to === 'transit' || exit(to) || to === 'internet' || to === 'block';
+  return exit(from) && to === 'internet';
+}
+
+export function parseGraph(graph) {
+  check(Array.isArray(graph?.nodes) && graph.nodes.length <= 80 && Array.isArray(graph.edges)
+    && graph.edges.length <= 200, 'В схеме допустимо до 80 блоков и 200 связей');
+  const nodes = graph.nodes.map(parseNode);
+  const index = new Map(nodes.map(node => [node.id, node]));
+  check(index.size === nodes.length && index.has('gateway') && index.has('internet'), 'Проверьте уникальность блоков, наличие шлюза и интернета');
+  const children = new Map(nodes.map(node => [node.id, new Set()]));
+  const edges = graph.edges.map(edge => {
+    check(isObject(edge), 'Некорректная связь');
+    const { source, target, priority, conditions } = edge;
+    const from = index.get(source), to = index.get(target);
+    check(from && to && source !== target && canLink(from.kind, to.kind), 'Эти блоки нельзя соединить в таком направлении');
+    const targets = children.get(source);
+    check(!targets.has(target), 'Такая связь уже существует');
+    check(from.kind === 'gateway' || router(from.kind) || !targets.size, 'У блока уже есть выход');
+    targets.add(target);
+    check(Array.isArray(conditions) && conditions.length <= fieldsCount, 'Проверьте список условий');
+    if (conditions.length) {
+      check(router(from.kind) && Number.isInteger(priority) && priority >= 1 && priority <= 9999, 'Приоритет условного маршрута от 1 до 9999');
+    } else check(priority === 0, 'Для условной связи задайте хотя бы одно условие');
+    const rows = conditions.map(parseCondition);
+    check(new Set(rows.map(row => row.type)).size === rows.length, 'Объедините значения одного типа в одно условие');
+    return { source, target, priority, conditions: rows };
+  });
+  const visited = new Set(), pending = new Set();
+  function visit(id) {
+    if (visited.has(id)) return;
+    check(!pending.has(id), 'Связь создаёт цикл');
+    pending.add(id);
+    children.get(id).forEach(visit);
+    pending.delete(id);
+    visited.add(id);
+  }
+  for (const id of index.keys()) visit(id);
+  for (const node of nodes.filter(n => router(n.kind))) {
+    const out = edges.filter(e => e.source === node.id);
+    check(out.filter(e => !e.priority).length <= 1, 'Основной маршрут уже есть. Выберите «Только выбранный»');
+    check(new Set(out.map(e => e.priority)).size === out.length, 'Задайте разным маршрутам разные приоритеты');
+  }
+  const result = { nodes, edges };
+  check(JSON.stringify(result).length <= 200000, 'Схема слишком большая. Сократите число условий');
+  return result;
+}
+const fieldsCount = Object.keys(fields).length;
+
+export function xrayRule(node, edge, destination) {
+  const rule = { type: 'field', inboundTag: [node.inbound], outboundTag: destination.tag };
+  for (const { type, values } of edge.conditions) {
+    if (type === 'network' || type === 'port') rule[type] = values.join(',');
+    else {
+      const key = type === 'geoip' ? 'ip' : 'domain';
+      (rule[key] ??= []).push(...values.map(item => type + ':' + item));
+    }
+  }
+  return rule;
+}
+
+export function planRouting(graph, servers, proxies = []) {
+  const index = new Map(graph.nodes.map(n => [n.id, n]));
+  const registry = new Map(servers.map(s => [s.id, s]));
+  const issues = [], profiles = [], additions = [], endpoints = [];
+  const assigned = new Set();
+  for (const n of graph.nodes) {
+    const issue = message => issues.push({ id: n.id, message: n.name + ' · ' + message });
+    const out = graph.edges.filter(e => e.source === n.id).sort(byPriority);
+    if (n.kind !== 'gateway' && n.kind !== 'internet' && !graph.edges.some(e => e.target === n.id)) issue('нет входящей связи');
+    if (!['block', 'internet'].includes(n.kind) && !out.some(e => !e.priority)) issue('нет основного маршрута');
+    if (router(n.kind)) {
+      if (!n.servers.length) issue('выберите сервер');
+      const rules = out.map(e => xrayRule(n, e, index.get(e.target)));
+      if (new Set(rules.map(r => r.outboundTag)).size !== rules.length) issue('у разных выходов совпадают теги Xray');
+      for (const id of n.servers) {
+        const server = registry.get(id);
+        if (!server) { issue('сервер удалён из реестра, выберите другой'); continue; }
+        const binding = id + '/' + n.inbound;
+        if (assigned.has(binding)) issue('вход ' + n.inbound + ' уже занят на ' + server.host);
+        assigned.add(binding);
+        profiles.push({ id: n.id, name: n.name, server: server.name || server.host, host: server.host,
+          port: n.port, sni: n.sni, routing: { rules } });
+      }
+    }
+    if (n.host) endpoints.push({ name: n.name, host: n.host, port: n.port });
+    if (n.kind !== 'haproxy' || !out.length) continue;
+    const entry = index.get(out[0].target);
+    if (!entry.sni || entry.servers.length !== 1) {
+      issue('для HAProxy задайте SNI и один сервер во входной ноде');
+      continue;
+    }
+    const target = registry.get(entry.servers[0])?.host;
+    if (!target) continue;
+    if (proxies.some(p => p.host.toLowerCase() === target.toLowerCase())) issue('адрес назначения совпадает с HAProxy');
+    additions.push({ sni: entry.sni, target, port: entry.port });
+  }
+
+  return { issues, profiles, endpoints, additions };
+}

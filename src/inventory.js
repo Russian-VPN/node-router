@@ -1,3 +1,4 @@
+import { flowRoutes } from './flow.js';
 import { mapLocationRoutes } from './map-locations.js';
 import { actionRoutes } from './actions/index.js';
 import { ApiError } from './providers.js';
@@ -69,6 +70,7 @@ export function inventoryRoutes(api) {
   api.get('/servers/:id/versions', async (req,res) => res.json(await run('versions', req.params.id)));
   const listServers = async () => mergeManaged(await run('list'));
   mapLocationRoutes(api, listServers);
+  flowRoutes(api, listServers);
   api.get('/servers', async (_req, res) => res.json(await listServers()));
   api.post('/servers', async (req, res) => res.status(201).json(await run('add', null, req.body)));
   api.patch('/servers/:id', async (req, res) => res.json(await run('edit', req.params.id, req.body)));
