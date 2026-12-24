@@ -41,7 +41,10 @@ export async function api(path, method = 'GET', body) {
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/passkey/verify') location.replace('/login');
+    if (response.status === 401 && path !== '/auth/login' && path !== '/auth/passkey/verify') {
+      if (location.hash === '#/map') location.reload();
+      else location.replace('/login');
+    }
     throw new Error(data.error || `HTTP ${response.status}`);
   }
   return data;

@@ -30,7 +30,7 @@ export const box = {
   },
 };
 
-function collection(table) {
+function collection(table, mapPrefix) {
   const select = db.prepare(`SELECT data FROM ${table} WHERE id = ?`);
   const list = db.prepare(`SELECT data FROM ${table} ORDER BY rowid DESC`);
   const write = db.prepare(`INSERT INTO ${table} VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`);
@@ -39,18 +39,22 @@ function collection(table) {
     get: id => { const row = select.get(id); return row ? JSON.parse(row.data) : null; },
     all: () => list.all().map(row => JSON.parse(row.data)),
     set: (id, data) => write.run(id, JSON.stringify(data)),
-    delete: id => remove.run(id),
+    delete: id => {
+      const result = remove.run(id);
+      if (mapPrefix && result.changes) config.delete('map-location:' + mapPrefix + '-' + id);
+      return result;
+    },
   };
 }
 
 export const config = collection('config');
 export const nodeHealthInterval = () => (config.get('node-health-settings')?.minutes ?? 15) * 60000;
 export const accounts = collection('accounts');
-export const deployments = collection('deployments');
+export const deployments = collection('deployments', 'deployments');
 export const passkeys = collection('passkeys');
 export const sessions = collection('sessions');
-export const nodes = collection('nodes');
-export const remnaNodes = collection('remna_nodes');
+export const nodes = collection('nodes', 'cdn');
+export const remnaNodes = collection('remna_nodes', 'remna');
 
 const accountApiLogLimit = 200;
 db.exec(`

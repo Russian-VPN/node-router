@@ -3,8 +3,22 @@ export LC_ALL=C
 sample() {
   awk '/^cpu / {for(i=2;i<=9;i++) total+=$i; printf "%.0f %.0f\n",total,$5+$6; exit}' /proc/stat
 }
+# Measure only default-route interfaces. Counting veths and bridges as well
+# would count forwarded traffic multiple times. Dual-stack interfaces count once.
+network() {
+  awk 'NR == 1 {print "uptime", $1}' /proc/uptime
+  {
+    awk '$2 == "00000000" && $8 == "00000000" {print $1}' /proc/net/route
+    awk '$1 ~ /^0+$/ && $2 == "00" {print $10}' /proc/net/ipv6_route
+  } 2>/dev/null | awk -v label="$1" '
+    FILENAME == "-" {if ($1 != "lo") devices[$1] = 1; next}
+    {sub(/:/, " "); if ($1 in devices) print label, $1, $2, $10}
+  ' - /proc/net/dev
+}
 before=$(sample)
+network net0
 sleep 0.4
+network net1
 after=$(sample)
 echo "ticks $before $after"
 awk -F ': ' '/^model name|^Hardware/ {print "model " $2; exit}' /proc/cpuinfo
