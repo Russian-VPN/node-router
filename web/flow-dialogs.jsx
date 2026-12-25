@@ -1,3 +1,4 @@
+import { FlowProfile, RemoteInbound, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
 import { byPriority, canLink, exit, fields, fixed, kinds, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
@@ -5,7 +6,7 @@ import geosite from './geosite.json';
 import { Icon } from './flow-icons.jsx';
 import { link, mergeProfile, removeBlock, replaceBlock, saveFile } from './flow-data.js';
 
-export function BlockDialog({ graph, block, servers, close, update }) {
+export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const [node, set] = useState(block);
   const { ask } = useDialogs();
   const [query, search] = useState('');
@@ -24,6 +25,7 @@ export function BlockDialog({ graph, block, servers, close, update }) {
       update(parseGraph(next));
     }}>
       {input('name', 'Название')}
+      {!demo && node.servers && <RemoteInbound block={node} servers={servers} change={change} />}
       {node.servers && <div className="studio-servers">
         <label>{node.kind === 'entry' ? 'Серверы входа' : 'Сервер транзита'} · выбрано {node.servers.length}
           {servers.length > 4 && <input type="search" value={query} onChange={e => search(e.target.value)} placeholder="Имя или адрес" />}</label>
@@ -148,12 +150,13 @@ export function ListDialog({ graph, close, open }) {
   </Modal>;
 }
 
-function Profile({ profile, demo }) {
+function Profile({ profile, demo, panel, accept, plan, revision }) {
   const [error, fail] = useState('');
   const { routing, server, port, sni } = profile;
   return <details className="studio-profile">
     <summary>{server} · {profile.name} · правил {routing.rules.length}</summary>
     <p>{profile.host}:{port} {sni}</p>
+    {!demo && panel?.syncedAt && <FlowProfile key={panel.id} panel={panel} accept={accept} plan={plan} route={profile} revision={revision} />}
     <pre>{JSON.stringify({ routing }, null, 2)}</pre>
     <button onClick={() => saveFile('routing-' + routing.rules[0].inboundTag + '.json', { routing })}>Скачать правила</button>
     {!demo && <label>Добавить правила в копию профиля Xray
@@ -176,6 +179,7 @@ function Profile({ profile, demo }) {
 export function PlanDialog({ plan, revision, demo, close, edit }) {
   const { ask, notify } = useDialogs();
   const { changes, issues, profiles, proxies, endpoints } = plan;
+  const { panel, accept, error } = useFlowPanel();
   return <Modal title={demo ? 'Пример · План маршрутизации' : 'Проверка схемы · №' + revision} close={close}>
     <div className="stack">
       {issues.length ? <><p>Исправьте замечания и повторите проверку.</p>{issues.map((item, i) =>
@@ -184,8 +188,11 @@ export function PlanDialog({ plan, revision, demo, close, edit }) {
           <div className="studio-summary"><Icon name="check" /> Схема проверена<p>Доступность серверов и содержимое профилей не проверялись.</p></div>
           {endpoints.map((n, i) => <p key={i}>{n.name} · {n.host}:{n.port} · внешний вход</p>)}
           <h2>Правила Xray</h2>
-          <p>Проверьте теги входов и выходов, базы GeoSite и GeoIP. Перенесите правила в Remnawave вручную. Транзит и WARP должны быть настроены заранее.</p>
-          {profiles.map((profile, i) => <Profile key={i} profile={profile} demo={demo} />)}
+          <p>Проверьте теги входов и выходов, базы GeoSite и GeoIP. Транзит и WARP должны быть настроены заранее.</p>
+          {!demo && (error || panel?.error) && <p className="bad">{error || panel.error}</p>}
+          {!demo && panel && <p>{panel.connected ? 'Раскройте ноду, чтобы сверить правила с профилем Remnawave.' :
+            <>Для переноса правил через API <a href="#/remna">подключите Remnawave</a>.</>}</p>}
+          {profiles.map((profile, i) => <Profile key={i} profile={profile} demo={demo} panel={panel} accept={accept} plan={plan} revision={revision} />)}
           {!demo && !!changes.length && <>
             <h2>Общие маршруты HAProxy</h2>
             {plan.manualTargets ? <p>Только предпросмотр. Для публикации выберите серверы из реестра для всех маршрутов HAProxy.</p> : proxies.length ? <p>Активные ноды получат изменения сразу, остальные при включении. Другие домены сохранятся.</p>

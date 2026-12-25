@@ -11,6 +11,7 @@ import { accountById, acquire, checkDeployment, deploymentById, deploymentView, 
 import { auth, authenticationRoutes, equal, origin, session } from './auth.js';
 import { connect, ollamaChannel } from './remote.js';
 import * as remna from './remna.js';
+import { remnawaveRoutes } from './remnawave-api.js';
 import { diagnose, applyDiagnosticFix } from './diagnostics.js';
 import { healthSettings, saveHealthSettings, startHealthWorker } from './health.js';
 
@@ -35,6 +36,7 @@ authenticationRoutes(app);
 const api = express.Router();
 app.use('/api', auth, api);
 inventoryRoutes(api);
+const startRemnawaveSync = remnawaveRoutes(api);
 
 function text(value, label, limit) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > limit) throw new ApiError(400, `Проверьте поле «${label}»`);
@@ -498,6 +500,7 @@ const server = app.listen(Number(process.env.PORT || 3001), process.env.BIND_HOS
   startWorker();
   startCdnWorker();
   remna.startWorker();
+  startRemnawaveSync();
   startHealthWorker();
 });
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {

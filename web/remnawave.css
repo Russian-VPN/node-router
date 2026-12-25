@@ -1,0 +1,23 @@
+.rw-panel { overflow-wrap:anywhere; min-width:0; grid-template-columns:minmax(0,1fr) }
+.rw-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px }
+.rw-tabs button { color:var(--muted); background:transparent; border-color:transparent }
+.rw-tabs button[aria-pressed=true] { color:var(--accent); border-color:#b5f69033; background:#b5f6900e }
+.rw-tabs span { font-size:12px; font-variant-numeric:tabular-nums }
+.rw-list { border:1px solid var(--line); border-radius:14px; background:var(--panel) }
+.rw-entry { padding:18px 22px; display:flex; flex-wrap:wrap; align-items:center; gap:16px; justify-content:space-between }
+.rw-entry + .rw-entry { border-top:1px solid var(--line) }
+.rw-entry > div { flex:1 1 280px; min-width:0 }
+.rw-entry p { margin-top:4px }
+.rw-tags { display:flex; flex-wrap:wrap; gap:6px; margin-block:6px }
+.rw-tags span { font:12px/1.6 ui-monospace,monospace; padding:2px 7px; border:1px solid #86b3ff26; color:#b4cef6; background:#88aeff0a; border-radius:6px }
+textarea.rw-json { font:13px/1.55 ui-monospace,monospace; height:42vh; white-space:pre; overflow:auto; tab-size:2 }
+.rw-flow { margin-top:14px; border-top:1px solid var(--line); padding-top:14px }
+.rw-flow label { margin:0 }
+@media(max-width:540px) {
+  .rw-tabs { gap:2px }
+  .rw-tabs button { font-size:12px; padding:6px; gap:4px }
+  .rw-entry { padding:14px; gap:10px }
+}
+.studio-node small.rw-status { color:#b2bfd4; font-size:11px }
+.rw-status::before { content:""; display:inline-block; background:#ffb18f; width:6px; height:6px; margin-right:5px; vertical-align:1px; border-radius:50% }
+.rw-status[data-ok=true]::before { background:var(--accent) }

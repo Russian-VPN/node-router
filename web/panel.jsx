@@ -22,18 +22,18 @@ const navigation = [
   ['settings', 'Настройки', 'M4 7h5m6 0h5 M4 17h10m6 0h1 M15 7a3 3 0 1 0-6 0 3 3 0 0 0 6 0z M20 17a3 3 0 1 0-6 0 3 3 0 0 0 6 0z'],
 ];
 
-const primary = ['servers', 'map', 'flow', 'settings'];
-const canvasPage = () => ({ '#/map': 'map', '#/flow': 'flow' })[location.hash];
+const primary = ['servers', 'map', 'flow', 'remna', 'settings'];
+const linkedPage = () => ({ '#/map': 'map', '#/flow': 'flow', '#/remna': 'remna' })[location.hash];
 
 function Panel() {
   const [user, setUser] = useState(null);
-  const [page, setPage] = useState(canvasPage() || 'servers');
+  const [page, setPage] = useState(linkedPage() || 'servers');
   const [savingFlow, setSavingFlow] = useState(false);
   const [target, setTarget] = useState(null);
   const [tools, toggle] = useState(false);
   function navigate(id, server = null) {
-    if (['servers', 'map', 'flow'].includes(id)) location.hash = '#/' + id;
-    else if (canvasPage()) history.replaceState(null, '', location.pathname + location.search);
+    if (['servers', 'map', 'flow', 'remna'].includes(id)) location.hash = '#/' + id;
+    else if (linkedPage()) history.replaceState(null, '', location.pathname + location.search);
     setTarget(server);
     setPage(id);
     setError('');
@@ -41,8 +41,8 @@ function Panel() {
   }
   useEffect(() => {
     const followHash = () => {
-      if (canvasPage() || page === 'map' || page === 'flow') {
-        setPage(canvasPage() || 'servers');
+      if (linkedPage() || ['map', 'flow', 'remna'].includes(page)) {
+        setPage(linkedPage() || 'servers');
         setError('');
         toggle(false);
       }

@@ -7,6 +7,7 @@ import { Action, api, useDialogs } from './ui.jsx';
 import { arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog, EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
+import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
 const colors = {
   gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff', ingress: '#60d4db',
@@ -21,7 +22,8 @@ function StudioNode({ data }) {
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
     <button type="button" title={node.name + ' · ' + note} onClick={edit}>
-      <i><Icon name={node.kind} /></i><span><strong>{node.name}</strong><small>{note}</small></span>
+      <i><Icon name={node.kind} /></i><span><strong>{node.name}</strong><small>{note}</small>
+        {data.address && <RemoteStatus address={data.address} tag={node.inbound} />}</span>
     </button>
     {!['internet','block'].includes(node.kind) && <Handle type="source" position={Position.Right} />}
   </div>;
@@ -41,17 +43,18 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
   const get = id => graph.nodes.find(n => n.id === id);
   useEffect(() => {
     setNodes(graph.nodes.map(node => {
-      let note = node.tag || 'Общие маршруты';
+      let note = node.tag || 'Общие маршруты', address;
       if (node.kind === 'gateway') note = 'Точка входа';
       if (node.kind === 'haproxy') note = (node.address || 'HAProxy') + ' · ' + graph.edges.filter(e => e.source === node.id).length + ' SNI';
       if (node.host) note = node.host + ':' + node.port;
       if (node.servers) {
         const server = servers.find(s => s.id === node.servers[0]);
+        address = node.backend || (node.servers.length === 1 ? server?.host : null);
         note = !node.servers.length ? node.backend || 'Выберите сервер' : server ? (server.name || server.host)
           + (node.servers.length > 1 ? ' +' + (node.servers.length - 1) : '') : 'Сервер удалён';
       }
       return { id: node.id, type: 'studio', position: { x: node.x, y: node.y },
-        data: { node, note, edit: () => open({ block: node }) } };
+        data: { node, note, address, edit: () => open({ block: node }) } };
     }));
   }, [graph, servers]);
   useEffect(() => {
@@ -201,7 +204,7 @@ function Editor({ initial, onPending }) {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   const edit = id => open({ block: graph.nodes.find(n => n.id === id) });
-  return <section className={'studio' + (full ? ' studio-full' : '')}>
+  return <FlowPanelProvider demo={!!example}><section className={'studio' + (full ? ' studio-full' : '')}>
     <div className="studio-head">
       <div><h1>Flow Studio</h1><p>Блоки {graph.nodes.length} · Связи {graph.edges.length}</p></div>
       <div className="studio-actions">
@@ -235,12 +238,12 @@ function Editor({ initial, onPending }) {
       <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>
     </div>
     <StudioCanvas graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
-    {modal?.block && <BlockDialog graph={graph} servers={servers} block={modal.block} close={close}
+    {modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
     {modal?.edge && <EdgeDialog graph={graph} edge={modal.edge} close={close} update={update} />}
     {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
     {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
-  </section>;
+  </section></FlowPanelProvider>;
 }
 
 export function FlowStudio({ onPending }) {

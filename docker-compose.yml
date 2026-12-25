@@ -11,6 +11,7 @@ services:
       ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set ENCRYPTION_KEY in .env}
+      REMNAWAVE_URL: ${REMNAWAVE_URL:-}
       PROVISION_MINUTES: ${PROVISION_MINUTES:-60}
     volumes:
       - panel-data:/data
