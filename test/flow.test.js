@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
-import { bindSSH, sshTargets, arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
+import { arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'nr-flow-'));
 process.env.DATA_DIR = directory;
@@ -240,19 +240,14 @@ test('a manual node can use its own case-sensitive direct tag', () => {
   assert.equal(plan.profiles.find(p => p.id === transit.id).routing.rules.at(-1).outboundTag, 'DIRECT');
 });
 
-test('SSH enrollment binds verified inventory hosts without copying secrets or enabling proxy deployment', () => {
+test('existing server bindings survive a draft save without copying SSH credentials', async () => {
+  const servers = sampleServers.map(s => ({ ...s, credential: 'never-copy' }));
+  const api = fixture(servers);
   const graph = viaProxy();
-  graph.nodes.find(n => n.id === 'edge').address = '192.0.2.200';
-  Object.assign(graph.nodes.find(n => n.id === 'entry-a'), { servers: [], backend: 'a.example.org' });
-  const server = { id: 'added', host: 'a.example.org', sshPort: 22, credential: 'never-copy' };
-  const proxy = { id: 'monitor', host: '192.0.2.200', sshPort: 22 };
-  const targets = sshTargets(graph, [{ ...server, sshPort: 2222 }, { ...server, legacy: true }, proxy]);
-  assert.equal(targets.length, 2);
-  assert.equal(targets.find(t => t.bind).server, undefined);
-  assert.equal(targets.find(t => !t.bind).server.id, proxy.id);
-  const bound = bindSSH(graph, server);
-  assert.deepEqual(bound.nodes.find(n => n.id === 'entry-a').servers, ['added']);
-  assert.equal(sshTargets(bound, [server, proxy]).length, 1);
-  assert.doesNotMatch(JSON.stringify(bound), /never-copy|monitor/);
-  assert.equal(planRouting(bound, [...sampleServers, server]).additions[0].target, server.host);
+  await api.put(graph);
+  const saved = await api.get();
+  assert.deepEqual(saved.graph, graph);
+  const plan = await api.preview();
+  assert.equal(plan.changes[0].next.target, servers[0].host);
+  assert.doesNotMatch(JSON.stringify([saved, plan]), /never-copy/);
 });

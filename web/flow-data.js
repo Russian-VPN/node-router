@@ -85,27 +85,3 @@ export function mergeProfile(profile, routing) {
   if (rules.some(r => r.inboundTag?.includes(inbound))) throw new Error('В профиле уже есть правила для этого входа. Сверьте их с экспортом вручную.');
   return { ...profile, routing: { ...profile.routing, rules: [...rules, ...routing.rules] } };
 }
-
-// SSH inventory and HAProxy management are separate. A proxy is identified
-// here by its monitoring address, never by its CDN deployment credentials.
-export function sshTargets(graph, servers) {
-  const hosts = new Map();
-  for (const node of graph.nodes) {
-    const host = node.kind === 'haproxy' ? node.address : node.backend;
-    if (!host) continue;
-    if (!hosts.has(host)) hosts.set(host, { host, names: [], bind: false,
-      server: servers.find(s => s.host.toLowerCase() === host && s.sshPort === 22 && !s.legacy) });
-    const target = hosts.get(host);
-    target.names.push(node.name);
-    if (node.backend) target.bind = true;
-  }
-  return [...hosts.values()];
-}
-
-export function bindSSH(graph, server) {
-  return parseGraph({ ...graph, nodes: graph.nodes.map(node => {
-    if (!node.backend || node.backend !== server.host.toLowerCase()) return node;
-    const { backend, ...rest } = node;
-    return { ...rest, servers: [server.id] };
-  }) });
-}

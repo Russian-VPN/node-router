@@ -14,7 +14,7 @@ const shapes = {
   arrange: 'M3 4h7v6H3z M14 4h7v6h-7z M3 14h7v6H3z M14 14h7v6h-7z',
   full: 'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6',
   check: 'M4 12l5 5L20 6', undo: 'M4 10h10a5 5 0 0 1 0 10h-4 M9 5l-5 5 5 5',
-  file: 'M6 3h8l4 4v14H6z M13 3v6h5 M9 13h6 M9 17h6',
+
   link: 'M10 14l4-4 M7 11l-2 2a4 4 0 0 0 6 6l2-2 M11 7l2-2a4 4 0 0 1 6 6l-2 2',
   save: 'M4 4h13l3 3v13H4z M8 4v6h7V4 M8 20v-6h8v6',
 };

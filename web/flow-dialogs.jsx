@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { byPriority, canLink, exit, fields, fixed, kinds, parseGraph, router } from '../shared/flow.js';
-import { Action, Form, Modal, api, date, useDialogs } from './ui.jsx';
+import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
 import geosite from './geosite.json';
 import { Icon } from './flow-icons.jsx';
 import { link, mergeProfile, removeBlock, replaceBlock, saveFile } from './flow-data.js';
@@ -144,39 +144,6 @@ export function ListDialog({ graph, close, open }) {
         {name(e.source)} → {name(e.target)}{e.priority ? ' · #' + e.priority : ''}
       </button>)}
       <button className="primary" onClick={() => open({ edge: link('', '') })}>Добавить связь</button>
-    </div>
-  </Modal>;
-}
-
-export function FilesDialog({ graph, history, close, load, demo, reset }) {
-  const { ask } = useDialogs();
-  const [error, fail] = useState('');
-  async function replace(next) {
-    const parsed = parseGraph(next);
-    if (await ask('Заменить текущую схему? После сохранения предыдущая версия останется в истории.')) load(parsed);
-  }
-  return <Modal title="Схема и версии" close={close}>
-    <div className="stack">
-      <div className="row">
-        <button onClick={() => saveFile('node-router-flow.json', graph)}>Скачать JSON</button>
-        <button onClick={demo}>Схема из видео</button>
-        <Action className="danger" onClick={() => replace(reset())}>Очистить</Action>
-      </div>
-      <label>Открыть схему Node Router<input type="file" accept=".json" onChange={async e => {
-        const file = e.target.files[0];
-        e.target.value = '';
-        if (!file) return;
-        try {
-          if (file.size > 1024 * 1024) throw new Error('Файл больше 1 МБ');
-          await replace(JSON.parse(await file.text()));
-        } catch (error) { fail(error instanceof SyntaxError ? 'Не удалось прочитать JSON' : error.message); }
-      }} /></label>
-      {error && <p role="alert" className="bad">{error}</p>}
-      <h2>Последние версии</h2>
-      {history.length ? history.map(item => <div className="row" key={item.revision}>
-        <span>№{item.revision} · {date(item.date)}</span>
-        <Action onClick={async () => replace(await api('/flow/history/' + item.revision))}>Восстановить</Action>
-      </div>) : <p>Здесь появятся предыдущие версии схемы.</p>}
     </div>
   </Modal>;
 }

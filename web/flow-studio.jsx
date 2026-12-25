@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './flow.css';
-import { canLink, emptyGraph, fixed, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
+import { canLink, fixed, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, useDialogs } from './ui.jsx';
 import { arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
-import { BlockDialog, EdgeDialog, FilesDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
-import { SSHDialog } from './flow-ssh.jsx';
+import { BlockDialog, EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
 
 const colors = {
@@ -216,8 +215,6 @@ function Editor({ initial, onPending }) {
           }}>Взять за основу</Action>
         </> : <>
           <small role="status">{busy ? 'Сохраняю…' : dirty ? 'Не сохранено' : saved.revision ? 'Сохранено · №' + saved.revision : 'Новая схема'}</small>
-          {graph.nodes.some(n => n.backend || n.address) && <button disabled={dirty || busy} onClick={() => open({ ssh: true })}>Подключить SSH</button>}
-          <button onClick={() => open({ files: true })}><Icon name="file" />Схема</button>
           <button disabled={!dirty || busy} onClick={save}><Icon name="save" />Сохранить</button>
         </>}
         <Action className="primary" disabled={!example && (busy || dirty)} onClick={async () => {
@@ -238,15 +235,10 @@ function Editor({ initial, onPending }) {
       <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>
     </div>
     <StudioCanvas graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
-    {modal?.ssh && <SSHDialog saved={saved} close={close} onSaved={next => {
-      setSaved(next); setDraft(next.graph); undo([]); fail('');
-    }} />}
     {modal?.block && <BlockDialog graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
     {modal?.edge && <EdgeDialog graph={graph} edge={modal.edge} close={close} update={update} />}
     {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
-    {modal?.files && <FilesDialog graph={graph} history={saved.history} close={close} load={next => update(next, true)}
-      demo={() => sample(sampleGraph())} reset={emptyGraph} />}
     {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
   </section>;
 }
