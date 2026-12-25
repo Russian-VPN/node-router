@@ -37,7 +37,7 @@ export function inspectBlock(graph, node, servers, panel) {
   try {
     next = replaceBlock(graph, node);
   } catch (error) {
-    const tab = { port: 'connection', host: 'connection', inbound: 'connection', sni: 'protection',
+    const tab = { transport: 'connection', port: 'connection', host: 'connection', inbound: 'connection', sni: 'protection',
       tag: 'traffic', directTag: 'traffic' }[error.field] || tabs[0];
     return { issues: [{ tab, message: error.message, blocking: true }], routes, rules };
   }
