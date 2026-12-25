@@ -14,7 +14,7 @@ export function BlockDialog({ graph, block, servers, close, update }) {
   const available = servers.filter(s => (s.name + ' ' + s.host).toLowerCase().includes(query.trim().toLowerCase()));
   const missing = node.servers?.filter(id => !servers.some(s => s.id === id)) || [];
   const input = (field, label, placeholder, required = true) => <label>{label}
-    <input required={required} value={node[field]} maxLength={field === 'name' ? 64 : 253}
+    <input required={required} value={node[field] ?? ''} maxLength={field === 'name' ? 64 : 253}
       placeholder={placeholder} onChange={e => change({ [field]: e.target.value })} /></label>;
   const out = graph.edges.filter(e => e.source === node.id).sort(byPriority);
   return <Modal title={kinds[node.kind]} close={close}>
@@ -29,12 +29,16 @@ export function BlockDialog({ graph, block, servers, close, update }) {
           {servers.length > 4 && <input type="search" value={query} onChange={e => search(e.target.value)} placeholder="Имя или адрес" />}</label>
         {!!missing.length && <button type="button" className="danger" onClick={() => change({ servers: node.servers.filter(id => !missing.includes(id)) })}>Убрать отсутствующие серверы ({missing.length})</button>}
         <div>{available.map(s => <button type="button" key={s.id} aria-pressed={node.servers.includes(s.id)}
-          onClick={() => change({ servers: node.servers.includes(s.id) ? node.servers.filter(id => id !== s.id)
+          onClick={() => change({ backend: '', servers: node.servers.includes(s.id) ? node.servers.filter(id => id !== s.id)
             : node.kind === 'entry' ? [...node.servers, s.id] : [s.id] })}>
           <strong>{s.name || s.host}</strong><small>{s.host}{s.readOnly ? ' · только чтение' : ''}</small>
         </button>)}</div>
         {!available.length && <p>{servers.length ? 'Совпадений нет.' : 'Реестр пуст. Добавьте сервер по SSH в разделе «Серверы» или сохраните блок без привязки.'}</p>}
       </div>}
+      {node.servers?.length === 0 && <>{input('backend', 'Адрес ноды без SSH · домен или IPv4', 'node.example.org', false)}
+        <small>Для проверки и экспорта. Выбор сервера из реестра заменит этот адрес.</small></>}
+      {node.servers && out.some(e => e.target === 'internet') && input('directTag', 'Тег прямого выхода для этой ноды', graph.nodes.find(n => n.kind === 'internet').tag, false)}
+      {node.kind === 'haproxy' && input('address', 'Адрес HAProxy на схеме', 'proxy.example.org', false)}
       {'host' in node && input('host', 'Публичный адрес', 'edge.example.org')}
       {'port' in node && <div className="cols">
         <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" required onChange={e => change({ port: Number(e.target.value) })} /></label>
@@ -43,11 +47,11 @@ export function BlockDialog({ graph, block, servers, close, update }) {
       {'inbound' in node && input('inbound', 'Тег входа Xray · inboundTag')}
       {'tag' in node && input('tag', 'Тег выхода Xray · outboundTag')}
       {node.kind === 'gateway' ? <p>Соедините шлюз со входными нодами напрямую или через HAProxy, CDN и внешние входы. Выбор узла на стороне клиента настраивается отдельно.</p>
-        : node.kind === 'haproxy' ? <p>Соедините этот блок с одной входной нодой. Её SNI, адрес и порт попадут в общие маршруты всех HAProxy после подтверждения.</p>
+        : node.kind === 'haproxy' ? <p>Подключите по одной входной ноде на каждый SNI. Адрес на схеме не добавляет сервер в реестр. После подтверждения маршруты синхронизируются на всех включённых HAProxy.</p>
         : node.host !== undefined ? <p>Внешний вход настраивается у провайдера. Адрес и порт будут показаны в плане.</p>
         : <p>Используйте теги из профиля Remnawave. Сервисы и подключения должны быть настроены заранее. Сохранение схемы не меняет серверы.</p>}
       {!!out.length && <div className="studio-rules">{out.map(e => <small key={e.target}>
-        {e.priority ? '#' + e.priority + ' · ' + summary(e) : 'Основной'} → {graph.nodes.find(n => n.id === e.target).name}
+        {node.kind === 'haproxy' ? graph.nodes.find(n => n.id === e.target).sni || 'Без SNI' : e.priority ? '#' + e.priority + ' · ' + summary(e) : 'Основной'} → {graph.nodes.find(n => n.id === e.target).name}
       </small>)}</div>}
       <div className="row actions">
         {edit && !fixed(node.kind) && <Action className="danger" onClick={async () => {
@@ -217,18 +221,18 @@ export function PlanDialog({ plan, revision, demo, close, edit }) {
           {profiles.map((profile, i) => <Profile key={i} profile={profile} demo={demo} />)}
           {!demo && !!changes.length && <>
             <h2>Общие маршруты HAProxy</h2>
-            {proxies.length ? <p>Активные ноды получат изменения сразу, остальные при включении. Другие домены сохранятся.</p>
+            {plan.manualTargets ? <p>Только предпросмотр. Для публикации выберите серверы из реестра для всех маршрутов HAProxy.</p> : proxies.length ? <p>Активные ноды получат изменения сразу, остальные при включении. Другие домены сохранятся.</p>
               : <p>Сейчас нет подключённых HAProxy. Маршруты сохранятся в панели для будущих нод.</p>}
             {proxies.map(n => <small key={n.id}>{n.name} · {n.host} · {n.enabled ? 'синхронизация включена' : 'на паузе'}</small>)}
             {changes.map(({ before, next }) => <div className="studio-summary" key={next.sni}>
               <strong>{next.sni}</strong><p>{before ? before.target + ':' + before.port : 'Новый маршрут'} → {next.target}:{next.port}</p>
             </div>)}
-            <Action className="primary" onClick={async () => {
+            {!plan.manualTargets && <Action className="primary" onClick={async () => {
               if (!await ask('Обновить общие маршруты всех HAProxy? Возможен короткий перерыв трафика. Профили Xray останутся без изменений.')) return;
               const result = await api('/flow/apply-cdn', 'POST', { revision, fingerprint: plan.fingerprint, confirm: true });
               close();
               await notify('Версия №' + result.revision + ' сохранена. Доставка отслеживается в «Серверы / CDN».', 'Маршруты HAProxy');
-            }}>Применить только HAProxy</Action>
+            }}>Применить только HAProxy</Action>}
           </>}
           {!demo && !changes.length && <p>Изменений общих маршрутов HAProxy нет.</p>}
         </>}

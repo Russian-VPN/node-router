@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
-import { arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
+import { bindSSH, sshTargets, arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'nr-flow-'));
 process.env.DATA_DIR = directory;
@@ -190,4 +190,69 @@ test('local profile export preserves existing routing and fails closed on missin
   assert.throws(() => mergeProfile({ ...profile, inbounds: [] }, routing), /входа/);
   assert.throws(() => mergeProfile({ ...profile, outbounds: [] }, routing), /выхода/);
   assert.throws(() => mergeProfile(result, routing), /уже есть/);
+});
+
+test('one HAProxy displays its address and plans every SNI, including legacy drafts', () => {
+  const graph = viaProxy();
+  const proxy = graph.nodes.find(n => n.kind === 'haproxy');
+  delete proxy.address;
+  assert.equal(parseGraph(graph).nodes.find(n => n.id === proxy.id).address, '');
+  proxy.address = '192.0.2.200';
+  graph.edges.find(e => e.target === 'entry-b').source = proxy.id;
+  graph.nodes.find(n => n.id === 'entry-b').sni = 'second.example.com';
+  const plan = planRouting(parseGraph(graph), sampleServers);
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual(plan.additions.map(a => a.sni).sort(), ['second.example.com', 'vpn.example.com']);
+  proxy.address = sampleServers[1].host;
+  assert.ok(planRouting(parseGraph(graph), sampleServers).issues.some(i => /совпадает/.test(i.message)));
+  proxy.address = 'invalid:443';
+  assert.throws(() => parseGraph(graph), /IPv4/);
+});
+
+test('manual backends produce real previews without granting publication', async () => {
+  const graph = viaProxy();
+  const entry = graph.nodes.find(n => n.id === 'entry-a');
+  entry.backend = 'EDGE.example.org';
+  assert.throws(() => parseGraph(graph), /реестра/);
+  entry.servers = [];
+  const api = fixture();
+  await api.put(graph);
+  const plan = await api.preview();
+  assert.deepEqual(plan.issues, []);
+  assert.equal(plan.manualTargets, true);
+  assert.equal(plan.changes[0].next.target, 'edge.example.org');
+  assert.equal(plan.profiles.find(p => p.id === entry.id).host, 'edge.example.org');
+  await assert.rejects(api.apply(plan.fingerprint), { status: 409 });
+  for (const value of ['invalid:443', '256.0.0.1', 'https://edge.example.org', 12]) {
+    entry.backend = value;
+    assert.throws(() => parseGraph(graph), /IPv4/);
+  }
+  entry.backend = '';
+  assert.ok(planRouting(parseGraph(graph), sampleServers).issues.length);
+});
+
+test('a manual node can use its own case-sensitive direct tag', () => {
+  const graph = sampleGraph();
+  const transit = graph.nodes.find(n => n.id === 'transit');
+  Object.assign(transit, { servers: [], backend: '192.0.2.12', directTag: 'DIRECT' });
+  const plan = planRouting(parseGraph(graph), sampleServers);
+  assert.deepEqual(plan.issues, []);
+  assert.equal(plan.profiles.find(p => p.id === transit.id).routing.rules.at(-1).outboundTag, 'DIRECT');
+});
+
+test('SSH enrollment binds verified inventory hosts without copying secrets or enabling proxy deployment', () => {
+  const graph = viaProxy();
+  graph.nodes.find(n => n.id === 'edge').address = '192.0.2.200';
+  Object.assign(graph.nodes.find(n => n.id === 'entry-a'), { servers: [], backend: 'a.example.org' });
+  const server = { id: 'added', host: 'a.example.org', sshPort: 22, credential: 'never-copy' };
+  const proxy = { id: 'monitor', host: '192.0.2.200', sshPort: 22 };
+  const targets = sshTargets(graph, [{ ...server, sshPort: 2222 }, { ...server, legacy: true }, proxy]);
+  assert.equal(targets.length, 2);
+  assert.equal(targets.find(t => t.bind).server, undefined);
+  assert.equal(targets.find(t => !t.bind).server.id, proxy.id);
+  const bound = bindSSH(graph, server);
+  assert.deepEqual(bound.nodes.find(n => n.id === 'entry-a').servers, ['added']);
+  assert.equal(sshTargets(bound, [server, proxy]).length, 1);
+  assert.doesNotMatch(JSON.stringify(bound), /never-copy|monitor/);
+  assert.equal(planRouting(bound, [...sampleServers, server]).additions[0].target, server.host);
 });
