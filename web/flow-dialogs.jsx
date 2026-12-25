@@ -1,84 +1,10 @@
-import { FlowProfile, RemoteEditor, useFlowPanel } from './remnawave.jsx';
-import { BlockPanelFields } from './flow-remnawave-fields.jsx';
+import { FlowProfile, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
-import { byPriority, canLink, exit, fields, fixed, kinds, parseGraph, router } from '../shared/flow.js';
+import { canLink, fields, kinds, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
 import geosite from './geosite.json';
 import { Icon } from './flow-icons.jsx';
-import { link, mergeProfile, removeBlock, replaceBlock, saveFile } from './flow-data.js';
-
-export function BlockDialog({ graph, block, servers, close, update, demo }) {
-  const [node, set] = useState(block);
-  const { panel, accept } = useFlowPanel();
-  const [remote, openRemote] = useState(null);
-  const [message, report] = useState('');
-  const [showRegistry, toggleRegistry] = useState(!panel?.connected || !!node.servers?.some(id => !servers.some(s => s.id === id)));
-  const { ask } = useDialogs();
-  const [query, search] = useState('');
-  const edit = graph.nodes.some(n => n.id === node.id);
-  const change = patch => { report(''); set({ ...node, ...patch }); };
-  const available = servers.filter(s => (s.name + ' ' + s.host).toLowerCase().includes(query.trim().toLowerCase()));
-  const missing = node.servers?.filter(id => !servers.some(s => s.id === id)) || [];
-  const input = (field, label, placeholder, required = true) => <label>{label}
-    <input required={required} value={node[field] ?? ''} maxLength={field === 'name' ? 64 : 253}
-      placeholder={placeholder} onChange={e => change({ [field]: e.target.value })} /></label>;
-  const out = graph.edges.filter(e => e.source === node.id).sort(byPriority);
-  return <Modal title={kinds[node.kind]} close={close}>
-    <Form className="studio-form" onSave={() => {
-      const next = replaceBlock(graph, node);
-      if (!edit && exit(node.kind)) next.edges.push(link(node.id, 'internet'));
-      update(parseGraph(next));
-    }}>
-      {input('name', 'Название')}
-      {!demo && <BlockPanelFields key={panel?.id} block={node} graph={graph} servers={servers} change={change}
-        open={openRemote} message={message} />}
-      {node.servers && panel?.connected && <button type="button" className="rw-registry" aria-expanded={showRegistry}
-        onClick={() => toggleRegistry(!showRegistry)}>
-        {showRegistry ? '▾' : '▸'} Серверы из реестра · {node.servers.map(id => servers.find(s => s.id === id)?.host || 'удалён').join(', ') || 'не выбраны'}
-      </button>}
-      {node.servers && (showRegistry || !panel?.connected) && <div className="studio-servers">
-        <label>{node.kind === 'entry' ? 'Серверы входа' : 'Сервер транзита'} · выбрано {node.servers.length}
-          {servers.length > 4 && <input type="search" value={query} onChange={e => search(e.target.value)} placeholder="Имя или адрес" />}</label>
-        {!!missing.length && <button type="button" className="danger" onClick={() => change({ servers: node.servers.filter(id => !missing.includes(id)) })}>Убрать отсутствующие серверы ({missing.length})</button>}
-        <div>{available.map(s => <button type="button" key={s.id} aria-pressed={node.servers.includes(s.id)}
-          onClick={() => change({ backend: '', servers: node.servers.includes(s.id) ? node.servers.filter(id => id !== s.id)
-            : node.kind === 'entry' ? [...node.servers, s.id] : [s.id] })}>
-          <strong>{s.name || s.host}</strong><small>{s.host}{s.readOnly ? ' · только чтение' : ''}</small>
-        </button>)}</div>
-        {!available.length && <p>{servers.length ? 'Совпадений нет.' : 'Реестр пуст. Добавьте сервер по SSH в разделе «Серверы» или сохраните блок без привязки.'}</p>}
-      </div>}
-      {node.servers?.length === 0 && <>{input('backend', 'Адрес ноды без SSH · домен или IPv4', 'node.example.org', false)}
-        <small>Для проверки и экспорта. Выбор сервера из реестра заменит этот адрес.</small></>}
-      {node.servers && out.some(e => e.target === 'internet') && input('directTag', 'Тег прямого выхода для этой ноды', graph.nodes.find(n => n.kind === 'internet').tag, false)}
-      {node.kind === 'haproxy' && input('address', 'Адрес HAProxy на схеме', 'proxy.example.org', false)}
-      {'host' in node && input('host', 'Публичный адрес', 'edge.example.org')}
-      {'port' in node && <div className="cols">
-        <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" required onChange={e => change({ port: Number(e.target.value) })} /></label>
-        {'sni' in node && input('sni', 'SNI · для HAProxy', 'vpn.example.org', false)}
-      </div>}
-      {'inbound' in node && input('inbound', 'Тег входа Xray · inboundTag')}
-      {'tag' in node && input('tag', 'Тег выхода Xray · outboundTag')}
-      {node.kind === 'gateway' ? <p>Соедините шлюз со входными нодами напрямую или через HAProxy, CDN и внешние входы. Выбор узла на стороне клиента настраивается отдельно.</p>
-        : node.kind === 'haproxy' ? <p>Подключите по одной входной ноде на каждый SNI. Адрес на схеме не добавляет сервер в реестр. После подтверждения маршруты синхронизируются на всех включённых HAProxy.</p>
-        : node.host !== undefined ? <p>Внешний вход настраивается у провайдера. Адрес и порт будут показаны в плане.</p>
-        : <p>Используйте теги из профиля Remnawave. Сервисы и подключения должны быть настроены заранее. Сохранение схемы не меняет серверы.</p>}
-      {!!out.length && <div className="studio-rules">{out.map(e => <small key={e.target}>
-        {node.kind === 'haproxy' ? graph.nodes.find(n => n.id === e.target).sni || 'Без SNI' : e.priority ? '#' + e.priority + ' · ' + summary(e) : 'Основной'} → {graph.nodes.find(n => n.id === e.target).name}
-      </small>)}</div>}
-      <div className="row actions">
-        {edit && !fixed(node.kind) && <Action className="danger" onClick={async () => {
-          if (await ask('Убрать блок и все его связи со схемы? Сервер останется в реестре.')) update(removeBlock(graph, node.id));
-        }}>Удалить</Action>}
-        <button type="button" onClick={close}>Отмена</button><button className="primary">{edit ? 'Готово' : 'Добавить'}</button>
-      </div>
-    </Form>
-    <RemoteEditor modal={remote} close={() => openRemote(null)} saved={value => {
-      accept(value);
-      report('Изменения сохранены в Remnawave. Сверьте поля черновика.');
-      openRemote(null);
-    }} />
-  </Modal>;
-}
+import { link, mergeProfile, saveFile } from './flow-data.js';
 
 const hints = {
   geosite: 'youtube, category-ru', geoip: 'ru, de, private', domain: 'example.org, example.com', port: '80, 443, 1000-2000', network: 'tcp, udp',

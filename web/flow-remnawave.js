@@ -40,7 +40,8 @@ export function selectedHost(hosts, block, graph) {
 export function chooseNode(panel, node, servers, block) {
   const profile = panel.profiles.find(p => p.uuid === node.profileId);
   const registry = servers.filter(s => matches(node, s.host));
-  const server = registry.length === 1 ? registry[0] : null;
+  const server = registry.length === 1 && panel.nodes.filter(n => matches(n, registry[0].host)).length === 1
+    ? registry[0] : null;
   const active = profile?.inbounds.filter(i => node.inbounds.some(a => a.uuid === i.uuid)) || [];
   const inbound = active.find(i => i.tag === block.inbound) || (active.length === 1 ? active[0] : null);
   const direct = profile?.outbounds.filter(t => t.toLowerCase() === 'direct') || [];

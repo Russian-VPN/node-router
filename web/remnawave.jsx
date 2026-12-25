@@ -69,29 +69,31 @@ function useSave(panel, kind, item, saved) {
   };
 }
 
-function ProfileDialog({ panel, profile, saved, close, routing, revision, initial }) {
+function ProfileDialog({ panel, profile, saved, close, routing, revision, initial, fragment }) {
   const save = useSave(panel, 'profiles', profile, saved);
   const { ask } = useDialogs();
-  const [original] = useState(() => pretty(profile.config));
+  const [original] = useState(() => pretty(fragment ? fragment.original : profile.config));
   const [text, edit] = useState(() => pretty(initial));
   const [saving, setSaving] = useState(false);
   const affected = names(profile.nodes);
-  return <Modal wide title={'Профиль Xray · ' + profile.name} close={async () => {
+  return <Modal wide title={(fragment?.title || 'Профиль Xray') + ' · ' + profile.name} close={async () => {
     if (!saving && (text === original || await ask('Закрыть редактор без сохранения изменений?'))) close();
   }}>
     <Form onSave={async () => {
       let config;
       try { config = JSON.parse(text); } catch { throw new Error('Некорректный JSON. Проверьте кавычки, скобки и запятые.'); }
+      if (fragment) config = fragment.replace(config);
       if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Ожидается объект конфигурации Xray');
       const sections = [...new Set([...Object.keys(profile.config), ...Object.keys(config)])]
         .filter(k => pretty(config[k]) !== pretty(profile.config[k]));
       if (!sections.length) throw new Error('Нет изменений');
       setSaving(true);
       try {
-        await save({ config, flowRevision: revision }, 'Профиль «' + profile.name + '» · ' + sections.join(', ') +
+        await save({ config, flowRevision: revision }, 'Профиль «' + profile.name + '» · ' + (fragment?.title || sections.join(', ')) +
           '\nЗатронутые ноды (' + profile.nodes.length + ') — ' + affected + '. Возможен перерыв связи.');
       } finally { setSaving(false); }
     }}>
+      {fragment && <p>Изменится только поле <code>{fragment.path}</code> выбранного входа.</p>}
       <p>Ноды ({profile.nodes.length}) · {affected}</p>
       {routing && text !== original && <p className="good">Добавлено правил из Flow Studio — {routing.rules.length}. Они идут после существующих правил. Проверьте порядок и все ноды этого профиля.</p>}
       <label>Конфигурация JSON · может содержать секреты
@@ -105,8 +107,10 @@ function ProfileDialog({ panel, profile, saved, close, routing, revision, initia
   </Modal>;
 }
 
+export const readProfile = (panel, uuid) => api(base + '/profiles/' + enc(uuid) + '?id=' + enc(panel.id));
+
 export async function openProfile(panel, uuid, open, routing) {
-  const profile = await api(base + '/profiles/' + enc(uuid) + '?id=' + enc(panel.id));
+  const profile = await readProfile(panel, uuid);
   const initial = routing ? mergeProfile(profile.config, routing) : profile.config;
   open({ panel, profile, routing, initial });
 }

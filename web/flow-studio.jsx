@@ -5,7 +5,8 @@ import './flow.css';
 import { canLink, fixed, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, useDialogs } from './ui.jsx';
 import { arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
-import { BlockDialog, EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
+import { BlockDialog } from './flow-block-dialog.jsx';
+import { EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 

@@ -1,4 +1,4 @@
-import { emptyGraph, newBlock, parseGraph } from '../shared/flow.js';
+import { emptyGraph, exit, newBlock, parseGraph } from '../shared/flow.js';
 
 export const link = (source, target) => ({ source, target, priority: 0, conditions: [] });
 
@@ -52,7 +52,8 @@ export function arrange(graph) {
 export function replaceBlock(graph, node) {
   const exists = graph.nodes.some(n => n.id === node.id);
   const nodes = exists ? graph.nodes.map(n => n.id === node.id ? node : n) : graph.nodes.concat(node);
-  return parseGraph({ nodes, edges: graph.edges });
+  const edges = !exists && exit(node.kind) ? graph.edges.concat(link(node.id, 'internet')) : graph.edges;
+  return parseGraph({ nodes, edges });
 }
 
 export function removeBlock(graph, id) {

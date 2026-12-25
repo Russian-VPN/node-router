@@ -83,7 +83,7 @@ export function Form({ onSave, children, resetOnSuccess = false, ...props }) {
   </form>;
 }
 
-export function Modal({ title, close, children, wide = false }) {
+export function Modal({ title, close, children, wide = false, heading }) {
   const ref = useRef(null);
   const backdropDown = useRef(false);
   useEffect(() => {
@@ -100,7 +100,7 @@ export function Modal({ title, close, children, wide = false }) {
     onCancel={event => { event.preventDefault(); close(); }}
     onPointerDown={event => { backdropDown.current = outside(event); }}
     onClick={event => { if (backdropDown.current && outside(event)) close(); backdropDown.current = false; }}>
-    <div className="dialog-head"><h2>{title}</h2><button type="button" onClick={close} aria-label="Закрыть">×</button></div>
+    <div className="dialog-head">{heading || <h2>{title}</h2>}<button type="button" onClick={close} aria-label="Закрыть">×</button></div>
     {children}
   </dialog>;
 }

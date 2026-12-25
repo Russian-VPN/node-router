@@ -35,8 +35,8 @@ const validHost = value => typeof value === 'string' && (/^[0-9.]+$/.test(value)
   : domain(value));
 const validTag = value => typeof value === 'string' && /^[a-zA-Z0-9_.-]{1,80}$/.test(value);
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
-function check(ok, message) {
-  if (!ok) throw new Error(message);
+function check(ok, message, field) {
+  if (!ok) throw Object.assign(new Error(message), field ? { field } : {});
 }
 function parseNode(n) {
   check(isObject(n) && typeof n.kind === 'string' && Object.hasOwn(kinds, n.kind), 'Неизвестный блок');
@@ -55,10 +55,10 @@ function parseNode(n) {
       node.backend = n.backend.toLowerCase();
     }
     if (n.directTag !== undefined && n.directTag !== '') {
-      check(validTag(n.directTag), 'Проверьте тег прямого выхода');
+      check(validTag(n.directTag), 'Проверьте тег прямого выхода', 'directTag');
       node.directTag = n.directTag;
     }
-    check(typeof n.sni === 'string' && (!n.sni || domain(n.sni)), 'Укажите домен SNI без протокола и пути');
+    check(typeof n.sni === 'string' && (!n.sni || domain(n.sni)), 'Укажите домен SNI без протокола и пути', 'sni');
     node.sni = n.sni.toLowerCase();
   }
   if (n.kind === 'haproxy' && n.address !== undefined) {
@@ -67,15 +67,15 @@ function parseNode(n) {
   }
   if ('host' in node) {
     check(typeof n.host === 'string' && (domain(n.host) || /^(?:\d{1,3}\.){3}\d{1,3}$/.test(n.host)
-      && n.host.split('.').every(part => Number(part) <= 255)), 'Укажите домен или IPv4 входа');
+      && n.host.split('.').every(part => Number(part) <= 255)), 'Укажите домен или IPv4 входа', 'host');
     node.host = n.host.toLowerCase();
   }
   if ('port' in node) {
-    check(validPort(n.port), 'Укажите порт от 1 до 65535');
+    check(validPort(n.port), 'Укажите порт от 1 до 65535', 'port');
     node.port = n.port;
   }
   for (const key of ['tag', 'inbound']) if (key in node) {
-    check(validTag(n[key]), 'Тег Xray должен содержать от 1 до 80 латинских букв, цифр, точек, дефисов или подчёркиваний');
+    check(validTag(n[key]), 'Тег Xray должен содержать от 1 до 80 латинских букв, цифр, точек, дефисов или подчёркиваний', key);
     node[key] = n[key];
   }
   return node;
@@ -172,17 +172,17 @@ export function planRouting(graph, servers, proxies = []) {
   const issues = [], profiles = [], additions = [], endpoints = [];
   const assigned = new Set();
   for (const n of graph.nodes) {
-    const issue = message => issues.push({ id: n.id, message: n.name + ' · ' + message });
+    const issue = (message, field) => issues.push({ id: n.id, message: n.name + ' · ' + message, ...(field && { field }) });
     const out = graph.edges.filter(e => e.source === n.id).sort(byPriority);
     if (n.kind !== 'gateway' && n.kind !== 'internet' && !graph.edges.some(e => e.target === n.id)) issue('нет входящей связи');
     if (!['block', 'internet'].includes(n.kind) && !out.some(e => !e.priority)) issue('нет основного маршрута');
     if (router(n.kind)) {
-      if (!n.servers.length && !n.backend) issue('выберите сервер или укажите адрес ноды');
+      if (!n.servers.length && !n.backend) issue('выберите сервер или укажите адрес ноды', 'servers');
       const rules = out.map(e => xrayRule(n, e, index.get(e.target)));
       if (new Set(rules.map(r => r.outboundTag)).size !== rules.length) issue('у разных выходов совпадают теги Xray');
       const targets = n.backend ? [{ host: n.backend }] : n.servers.map(id => registry.get(id));
       for (const server of targets) {
-        if (!server) { issue('сервер удалён из реестра, выберите другой'); continue; }
+        if (!server) { issue('сервер удалён из реестра, выберите другой', 'servers'); continue; }
         const binding = server.host.toLowerCase() + '/' + n.inbound;
         if (assigned.has(binding)) issue('вход ' + n.inbound + ' уже занят на ' + server.host);
         assigned.add(binding);

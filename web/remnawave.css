@@ -31,5 +31,4 @@ textarea.rw-json { font:13px/1.55 ui-monospace,monospace; height:42vh; white-spa
 .studio .rw-block .rw-tags { align-items:center; margin:0 }
 .studio .rw-block .rw-tags button { min-height:27px; padding:3px 8px; font-family:ui-monospace,monospace }
 .studio .rw-block select { padding:8px 10px; font-size:13px }
-.studio .rw-registry { justify-content:flex-start; overflow-wrap:anywhere; text-align:left; font-size:12px }
 .studio .rw-block button:disabled { opacity:.5 }

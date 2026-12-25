@@ -48,9 +48,7 @@
 .studio-hint button { pointer-events:auto; color:var(--accent); border:1px solid #a4e38755; background:#182a25 }
 .studio-form { display:grid; gap:14px }
 .studio-form p,.studio-summary p { font-size:13px }
-.studio-servers { display:grid; gap:10px }
-.studio-servers>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,208px),1fr)); max-height:208px; overflow:auto; gap:7px }
-.studio-servers button,.studio-modes button { min-width:0; display:grid; text-align:left; justify-content:stretch; gap:2px; padding:11px 13px; overflow-wrap:anywhere; font-size:13px }
+.studio-modes button { min-width:0; display:grid; text-align:left; justify-content:stretch; gap:2px; padding:11px 13px; overflow-wrap:anywhere; font-size:13px }
 .studio-form button[aria-pressed=true] { border-color:#94c87a; color:var(--accent); background:#213428 }
 .studio-summary,.studio-condition,.studio-profile { padding:14px; border-radius:12px; background:#0d1521; border:1px solid var(--line); overflow-wrap:anywhere }
 .studio-summary .icon { vertical-align:middle; color:var(--accent) }
