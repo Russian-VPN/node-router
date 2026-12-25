@@ -106,3 +106,12 @@
   .studio-actions .icon { display:none }
   .studio:not(.studio-full) { height:calc(100dvh - 182px) }
 }
+
+.flow-help {
+  position:fixed; inset:auto; margin:0; z-index:10000; pointer-events:none; box-sizing:border-box;
+  width:max-content; max-width:min(320px,calc(100vw - 16px)); padding:11px 14px;
+  background:#101d30; border:1px solid #466382; border-radius:10px;
+  box-shadow:0 6px 24px #0005; color:#edf5ff; font:400 13px/1.5 system-ui,sans-serif;
+  white-space:pre-line; overflow-wrap:anywhere; text-align:left;
+}
+.studio label[data-help]:hover, .studio label[data-help]:focus-within { color:var(--accent) }
