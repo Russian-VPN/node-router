@@ -5,7 +5,7 @@ import { Action, DialogProvider, Form, api } from './ui.jsx';
 
 function openPanel() {
   // A hash-only navigation would leave the login document mounted.
-  if (['#/map', '#/flow', '#/remna'].includes(location.hash)) location.reload();
+  if (['#/map', '#/flow', '#/flow/remnawave', '#/remna'].includes(location.hash)) location.reload();
   else location.replace('/');
 }
 

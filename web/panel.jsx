@@ -23,7 +23,7 @@ const navigation = [
 ];
 
 const primary = ['servers', 'map', 'flow', 'remna', 'settings'];
-const linkedPage = () => ({ '#/map': 'map', '#/flow': 'flow', '#/remna': 'remna' })[location.hash];
+const linkedPage = () => ({ '#/map': 'map', '#/flow': 'flow', '#/flow/remnawave': 'flow', '#/remna': 'remna' })[location.hash];
 
 function Panel() {
   const [user, setUser] = useState(null);

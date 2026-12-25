@@ -8,7 +8,7 @@ const directory = mkdtempSync(join(tmpdir(), 'nr-remnawave-'));
 process.env.DATA_DIR = directory;
 process.env.ENCRYPTION_KEY = 'de'.repeat(32);
 const { config, closeStore } = await import('../src/store.js');
-const { remnawaveRoutes } = await import('../src/remnawave-api.js');
+const { remnawaveRoutes, matchRegistryDomains } = await import('../src/remnawave-api.js');
 const original = globalThis.fetch;
 beforeEach(() => {
   config.delete('remnawave-api');
@@ -230,4 +230,24 @@ test('a read-only token cannot publish and upstream details are not reflected', 
     e => e.status === 502 && /403/.test(e.message) && !/hidden/.test(e.message));
   assert.deepEqual(remote.writes, []);
   assert.equal((await api.sync(id)).hosts[0].port, host.port);
+});
+
+test('match SSH domains only when a single address identifies one Remnawave node', async () => {
+  const nodes = [
+    { uuid: 'a', address: '192.0.2.10', ips: ['192.0.2.30'] },
+    { uuid: 'b', address: '192.0.2.20', ips: ['192.0.2.30'] },
+  ];
+  const answers = { 'vpn.example': ['192.0.2.10'], 'shared.example': ['192.0.2.30'],
+    'multi.example': ['192.0.2.10', '192.0.2.20'], 'unknown.example': [] };
+  const servers = ['VPN.EXAMPLE', 'vpn.example', '192.0.2.10', 'shared.example', 'multi.example', 'unknown.example'].map(host => ({ host }));
+  const seen = [];
+  const result = await matchRegistryDomains(nodes, servers, async host => {
+    seen.push(host);
+    return new Set(answers[host]);
+  });
+  assert.deepEqual(seen, Object.keys(answers));
+  assert.deepEqual(result.map(n => n.aliases), [['vpn.example'], []]);
+  assert.equal(nodes[0].aliases, undefined);
+  assert.equal(servers[0].host, 'VPN.EXAMPLE');
+  assert.deepEqual((await matchRegistryDomains(nodes, servers, async () => new Set())).map(n => n.aliases), [[], []]);
 });

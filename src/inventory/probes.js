@@ -81,7 +81,7 @@ export function parse(output) {
     unavailable: Object.keys(COMMANDS).filter(k => output[k] == null) };
 }
 
-async function resolve(host) {
+export async function resolveHost(host) {
   let timer;
   try {
     return await Promise.race([
@@ -108,7 +108,7 @@ export async function collect(server) {
     return parse(output);
   });
   const domains = [...new Set(facts.sites.map(s => s.domain))].slice(0, 40);
-  const [hostAddresses, ...addresses] = await Promise.all([server.host, ...domains].map(resolve));
+  const [hostAddresses, ...addresses] = await Promise.all([server.host, ...domains].map(resolveHost));
   const byDomain = new Map(domains.map((domain, i) => [domain, addresses[i]]));
   for (const site of facts.sites) {
     const ips = byDomain.get(site.domain);

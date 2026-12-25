@@ -104,7 +104,7 @@ function ProfileDialog({ panel, profile, saved, close, routing, revision, initia
   </Modal>;
 }
 
-async function openProfile(panel, uuid, open, routing) {
+export async function openProfile(panel, uuid, open, routing) {
   const profile = await api(base + '/profiles/' + enc(uuid) + '?id=' + enc(panel.id));
   const initial = routing ? mergeProfile(profile.config, routing) : profile.config;
   open({ panel, profile, routing, initial });
@@ -231,10 +231,16 @@ export function PanelSync() {
         : <p className="empty">{tab === 'hosts' && panel.hostsError || 'В этом разделе пока нет записей.'}</p>}
     </div>}
     {modal?.connection && <Modal title="Подключение к Remnawave" close={close}><Connection panel={modal.panel} saved={saved} close={close} /></Modal>}
+    <RemoteEditor modal={modal} close={close} saved={saved} />
+  </div>;
+}
+
+export function RemoteEditor({ modal, close, saved }) {
+  return <>
     {modal?.profile && <ProfileDialog {...modal} close={close} saved={saved} />}
     {modal?.node && <NodeDialog {...modal} close={close} saved={saved} />}
     {modal?.host && <HostDialog {...modal} close={close} saved={saved} />}
-  </div>;
+  </>;
 }
 
 const FlowPanel = createContext(null);
@@ -246,7 +252,7 @@ export function FlowPanelProvider({ children, demo }) {
 }
 
 function matches(node, host) {
-  return [node.address, ...node.ips].some(value => value.toLowerCase() === host?.toLowerCase());
+  return [node.address, ...node.ips, ...(node.aliases || [])].some(value => value.toLowerCase() === host?.toLowerCase());
 }
 
 function binding(panel, host, tag) {

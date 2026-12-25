@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { config, box } from './store.js';
+import { DOMAIN, resolveHost } from './inventory/probes.js';
 import { ApiError } from './providers.js';
 
 const key = 'remnawave-api';
@@ -162,9 +163,31 @@ function hostPatch(current, input) {
   return Object.fromEntries(changes.map(([k, v]) => [k, v === '' ? null : v]));
 }
 
+// Only resolve names already registered for SSH. DNS is a display hint and
+// must never change the SSH target, a HAProxy route or a remote object ID.
+export async function matchRegistryDomains(nodes, servers, resolve = resolveHost) {
+  const domains = [...new Set(servers.map(s => s.host.toLowerCase()).filter(host => DOMAIN.test(host)))];
+  const aliases = new Map();
+  await Promise.all(domains.map(async host => {
+    const addresses = await resolve(host);
+    if (addresses.size !== 1) return;
+    const matches = nodes.filter(n => [n.address, ...n.ips].some(ip => addresses.has(ip)));
+    if (matches.length !== 1 || nodes.some(n => n.address.toLowerCase() === host)) return;
+    const id = matches[0].uuid;
+    if (!aliases.has(id)) aliases.set(id, []);
+    aliases.get(id).push(host);
+  }));
+  return nodes.map(n => ({ ...n, aliases: (aliases.get(n.uuid) || []).sort() }));
+}
+
 // A single Node Router instance owns the local connection. Only summaries live
 // in the refresh cache. Never let an old refresh race a reconnect or a PATCH.
-export function remnawaveRoutes(api) {
+export function remnawaveRoutes(api, listServers = async () => []) {
+  async function load(panel) {
+    const data = await readInventory(panel);
+    const servers = await listServers().catch(() => []);
+    return { ...data, nodes: await matchRegistryDomains(data.nodes, servers) };
+  }
   let conn = config.get(key);
   let snapshot = null, busy = false, error = '';
   const status = () => conn ? { connected: true, url: conn.url, id: conn.id, error, ...snapshot }
@@ -180,7 +203,7 @@ export function remnawaveRoutes(api) {
   }
   async function refresh() {
     try {
-      snapshot = await readInventory(conn);
+      snapshot = await load(conn);
       error = '';
     } catch (failure) {
       error = failure instanceof ApiError ? failure.message : 'Ошибка синхронизации Remnawave';
@@ -192,7 +215,7 @@ export function remnawaveRoutes(api) {
   api.put('/remnawave/panel', async (req, res) => res.json(await exclusive(async () => {
     if (req.body?.id !== conn?.id) throw conflict();
     const next = connection(req.body);
-    const initial = await readInventory(next);
+    const initial = await load(next);
     config.set(key, next);
     conn = next;
     snapshot = initial;

@@ -15,7 +15,7 @@ import { remnawaveRoutes } from './remnawave-api.js';
 import { diagnose, applyDiagnosticFix } from './diagnostics.js';
 import { healthSettings, saveHealthSettings, startHealthWorker } from './health.js';
 
-import { inventoryRoutes, startInventory, installationInput } from './inventory.js';
+import { inventoryRoutes, listServers, startInventory, installationInput } from './inventory.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -36,7 +36,7 @@ authenticationRoutes(app);
 const api = express.Router();
 app.use('/api', auth, api);
 inventoryRoutes(api);
-const startRemnawaveSync = remnawaveRoutes(api);
+const startRemnawaveSync = remnawaveRoutes(api, listServers);
 
 function text(value, label, limit) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > limit) throw new ApiError(400, `Проверьте поле «${label}»`);
