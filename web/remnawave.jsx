@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Action, Badge, Card, Form, Modal, Submit, api, date, enc, useDialogs } from './ui.jsx';
 import { mergeProfile } from './flow-data.js';
+import { matches, binding } from './flow-remnawave.js';
 import './remnawave.css';
 
 const base = '/remnawave/panel';
@@ -251,19 +252,6 @@ export function FlowPanelProvider({ children, demo }) {
   return <FlowPanel.Provider value={demo ? {} : state}>{children}</FlowPanel.Provider>;
 }
 
-function matches(node, host) {
-  return [node.address, ...node.ips, ...(node.aliases || [])].some(value => value.toLowerCase() === host?.toLowerCase());
-}
-
-function binding(panel, host, tag) {
-  const found = panel.nodes.filter(n => matches(n, host));
-  if (found.length !== 1) return {};
-  const node = found[0];
-  const profile = profileOf(panel, node.profileId);
-  const inbound = profile?.inbounds.find(i => i.tag === tag);
-  return { node, profile, active: !!inbound && node.inbounds.some(i => i.uuid === inbound.uuid) };
-}
-
 export function RemoteStatus({ address, tag }) {
   const { panel, error } = useFlowPanel();
   if (!panel?.nodes || !address || panel.error || error) return null;
@@ -274,39 +262,6 @@ export function RemoteStatus({ address, tag }) {
   return <small className="rw-status" data-ok={state === 'Онлайн'} title={'Remnawave · ' + node.name + ' · ' + state}>
     {label}{state !== 'Онлайн' && ' · ' + state}
   </small>;
-}
-
-export function RemoteInbound({ block, servers, change }) {
-  const { panel } = useFlowPanel();
-  if (!panel?.nodes?.length || panel.error) return null;
-  const options = panel.nodes.flatMap(node => {
-    const profile = profileOf(panel, node.profileId);
-    const bindings = servers.filter(s => matches(node, s.host));
-    return (profile?.inbounds || []).filter(i => node.inbounds.some(a => a.uuid === i.uuid))
-      .map(i => ({ node, profile, inbound: i, server: bindings.length === 1 ? bindings[0] : null }));
-  });
-  const address = block.backend || servers.find(s => s.id === block.servers[0])?.host;
-  const available = options.filter(o => !address || matches(o.node, address));
-  if (!available.length || block.servers.length > 1 || (block.servers.length && !address)) return null;
-  return <label>Вход из Remnawave
-    <select value="" onChange={e => {
-      const choice = available.find(o => o.node.uuid + '/' + o.inbound.uuid === e.target.value);
-      if (!choice) return;
-      const { node, profile, inbound, server } = choice;
-      const patch = { inbound: inbound.tag, port: inbound.port || block.port };
-      if (!address) Object.assign(patch, { servers: server ? [server.id] : [], backend: server ? '' : node.address });
-      if (profile.outbounds.filter(tag => tag.toLowerCase() === 'direct').length === 1)
-        patch.directTag = profile.outbounds.find(tag => tag.toLowerCase() === 'direct');
-      change(patch);
-    }}>
-      <option value="">Подставить данные из панели…</option>
-      {available.map(({ node, inbound, profile }) => {
-        const key = node.uuid + '/' + inbound.uuid;
-        return <option key={key} value={key}>{node.name} · {profile.name} · {inbound.tag} {inbound.port}</option>;
-      })}
-    </select>
-    <small>Заполнит адрес, вход и порт. Тег прямого выхода подставится, если он есть в профиле.</small>
-  </label>;
 }
 
 export function FlowProfile({ panel, plan, route, revision, accept }) {

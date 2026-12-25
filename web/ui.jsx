@@ -42,7 +42,7 @@ export async function api(path, method = 'GET', body) {
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401 && path !== '/auth/login' && path !== '/auth/passkey/verify') {
-      if (['#/map', '#/flow', '#/flow/remnawave', '#/remna'].includes(location.hash)) location.reload();
+      if (['#/map', '#/flow', '#/remna'].includes(location.hash)) location.reload();
       else location.replace('/login');
     }
     throw new Error(data.error || `HTTP ${response.status}`);

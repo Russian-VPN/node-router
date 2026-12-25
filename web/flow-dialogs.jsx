@@ -1,4 +1,5 @@
-import { FlowProfile, RemoteInbound, useFlowPanel } from './remnawave.jsx';
+import { FlowProfile, RemoteEditor, useFlowPanel } from './remnawave.jsx';
+import { BlockPanelFields } from './flow-remnawave-fields.jsx';
 import { useState } from 'react';
 import { byPriority, canLink, exit, fields, fixed, kinds, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
@@ -8,10 +9,14 @@ import { link, mergeProfile, removeBlock, replaceBlock, saveFile } from './flow-
 
 export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const [node, set] = useState(block);
+  const { panel, accept } = useFlowPanel();
+  const [remote, openRemote] = useState(null);
+  const [message, report] = useState('');
+  const [showRegistry, toggleRegistry] = useState(!panel?.connected || !!node.servers?.some(id => !servers.some(s => s.id === id)));
   const { ask } = useDialogs();
   const [query, search] = useState('');
   const edit = graph.nodes.some(n => n.id === node.id);
-  const change = patch => set({ ...node, ...patch });
+  const change = patch => { report(''); set({ ...node, ...patch }); };
   const available = servers.filter(s => (s.name + ' ' + s.host).toLowerCase().includes(query.trim().toLowerCase()));
   const missing = node.servers?.filter(id => !servers.some(s => s.id === id)) || [];
   const input = (field, label, placeholder, required = true) => <label>{label}
@@ -25,8 +30,13 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
       update(parseGraph(next));
     }}>
       {input('name', 'Название')}
-      {!demo && node.servers && <RemoteInbound block={node} servers={servers} change={change} />}
-      {node.servers && <div className="studio-servers">
+      {!demo && <BlockPanelFields key={panel?.id} block={node} graph={graph} servers={servers} change={change}
+        open={openRemote} message={message} />}
+      {node.servers && panel?.connected && <button type="button" className="rw-registry" aria-expanded={showRegistry}
+        onClick={() => toggleRegistry(!showRegistry)}>
+        {showRegistry ? '▾' : '▸'} Серверы из реестра · {node.servers.map(id => servers.find(s => s.id === id)?.host || 'удалён').join(', ') || 'не выбраны'}
+      </button>}
+      {node.servers && (showRegistry || !panel?.connected) && <div className="studio-servers">
         <label>{node.kind === 'entry' ? 'Серверы входа' : 'Сервер транзита'} · выбрано {node.servers.length}
           {servers.length > 4 && <input type="search" value={query} onChange={e => search(e.target.value)} placeholder="Имя или адрес" />}</label>
         {!!missing.length && <button type="button" className="danger" onClick={() => change({ servers: node.servers.filter(id => !missing.includes(id)) })}>Убрать отсутствующие серверы ({missing.length})</button>}
@@ -62,6 +72,11 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
         <button type="button" onClick={close}>Отмена</button><button className="primary">{edit ? 'Готово' : 'Добавить'}</button>
       </div>
     </Form>
+    <RemoteEditor modal={remote} close={() => openRemote(null)} saved={value => {
+      accept(value);
+      report('Изменения сохранены в Remnawave. Сверьте поля черновика.');
+      openRemote(null);
+    }} />
   </Modal>;
 }
 

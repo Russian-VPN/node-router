@@ -8,7 +8,6 @@ import { arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data
 import { BlockDialog, EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
-import { FlowViews, RemoteActions, RemnawaveMap } from './remnawave-map.jsx';
 
 const colors = {
   gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff', ingress: '#60d4db',
@@ -159,16 +158,6 @@ function Editor({ initial, onPending }) {
   const [error, fail] = useState('');
   const [busy, saving] = useState(false);
   const [full, expand] = useState(false);
-  const [remote, showRemote] = useState(location.hash === '#/flow/remnawave');
-  const live = remote && !example;
-  useEffect(() => {
-    const changeView = () => {
-      showRemote(location.hash === '#/flow/remnawave');
-      open(null);
-    };
-    window.addEventListener('hashchange', changeView);
-    return () => window.removeEventListener('hashchange', changeView);
-  }, []);
   const lock = useRef(false);
   const graph = example || draft;
   const servers = example ? sampleServers : saved.servers;
@@ -215,12 +204,10 @@ function Editor({ initial, onPending }) {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   const edit = id => open({ block: graph.nodes.find(n => n.id === id) });
-  const fullscreen = <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>;
   return <FlowPanelProvider demo={!!example}><section className={'studio' + (full ? ' studio-full' : '')}>
     <div className="studio-head">
-      <div><h1>Flow Studio</h1><p>{live ? 'Конфигурация панели' : 'Блоки ' + graph.nodes.length + ' · Связи ' + graph.edges.length}</p></div>
-      {!example && <FlowViews live={live} />}
-      {live ? <RemoteActions /> : <div className="studio-actions">
+      <div><h1>Flow Studio</h1><p>Блоки {graph.nodes.length} · Связи {graph.edges.length}</p></div>
+      <div className="studio-actions">
         {example ? <>
           <button onClick={() => sample(null)}>Выйти из примера</button>
           <Action onClick={async () => {
@@ -237,27 +224,25 @@ function Editor({ initial, onPending }) {
           const plan = example ? planRouting(graph, servers) : await api('/flow/preview', 'POST', { revision: saved.revision });
           open({ plan });
         }}><Icon name="check" />Проверить</Action>
-      </div>}
+      </div>
     </div>
     {error && <p role="alert" className="bad">{error} <button onClick={() => saveFile('flow-backup.json', draft)}>Скачать правки</button></p>}
-    {live ? <RemnawaveMap fullscreen={fullscreen} /> : <>
-      <div className="studio-toolbar">
-        <span>{example ? 'Пример из видео · изменения не сохраняются' : 'Черновик · без изменений на серверах'}</span>
-        <button title="Отменить" aria-label="Отменить" disabled={!past.length} onClick={() => {
-          (example ? setExample : setDraft)(past.at(-1)); undo(past.slice(0,-1)); refit();
-        }}><Icon name="undo" /></button>
-        <button onClick={() => open({ list: true })}>Список</button>
-        <button onClick={() => open({ edge: link('', '') })}><Icon name="link" />Связать</button>
-        <button onClick={() => update(arrange(graph), true)}><Icon name="arrange" />Упорядочить</button>
-        {fullscreen}
-      </div>
-      <StudioCanvas graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
-      {modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
-        update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
-      {modal?.edge && <EdgeDialog graph={graph} edge={modal.edge} close={close} update={update} />}
-      {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
-      {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
-    </>}
+    <div className="studio-toolbar">
+      <span>{example ? 'Пример из видео · изменения не сохраняются' : 'Черновик · без изменений на серверах'}</span>
+      <button title="Отменить" aria-label="Отменить" disabled={!past.length} onClick={() => {
+        (example ? setExample : setDraft)(past.at(-1)); undo(past.slice(0,-1)); refit();
+      }}><Icon name="undo" /></button>
+      <button onClick={() => open({ list: true })}>Список</button>
+      <button onClick={() => open({ edge: link('', '') })}><Icon name="link" />Связать</button>
+      <button onClick={() => update(arrange(graph), true)}><Icon name="arrange" />Упорядочить</button>
+      <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>
+    </div>
+    <StudioCanvas graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
+    {modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
+      update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
+    {modal?.edge && <EdgeDialog graph={graph} edge={modal.edge} close={close} update={update} />}
+    {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
+    {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
   </section></FlowPanelProvider>;
 }
 

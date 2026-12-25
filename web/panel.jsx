@@ -23,7 +23,9 @@ const navigation = [
 ];
 
 const primary = ['servers', 'map', 'flow', 'remna', 'settings'];
-const linkedPage = () => ({ '#/map': 'map', '#/flow': 'flow', '#/flow/remnawave': 'flow', '#/remna': 'remna' })[location.hash];
+// Older bookmarks should open the editor with its existing draft.
+if (location.hash === '#/flow/remnawave') history.replaceState(null, '', '#/flow');
+const linkedPage = () => ({ '#/map': 'map', '#/flow': 'flow', '#/remna': 'remna' })[location.hash];
 
 function Panel() {
   const [user, setUser] = useState(null);
