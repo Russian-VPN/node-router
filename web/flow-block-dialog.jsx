@@ -1,8 +1,5 @@
 import { useEffect, useId, useState } from 'react';
 import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
-import { networks, xhttpModes, applyTransport } from '../shared/flow-transport.js';
-import { inboundSection } from './flow-block.js';
-import { readProfile } from './remnawave.jsx';
 import { Action, Modal, api, useDialogs } from './ui.jsx';
 import { removeBlock } from './flow-data.js';
 import { Icon } from './flow-icons.jsx';
@@ -114,35 +111,6 @@ function ServerPicker({ block, panel, servers, graph, change, input, query, sear
   </>;
 }
 
-function TransportFields({ node, change, refs, panel, open }) {
-  const settings = node.transport;
-  const update = patch => change({ transport: { ...settings, ...patch } });
-  const targets = refs.filter(ref => ref.inbound && ref.profile).filter((ref, i, list) =>
-    list.findIndex(other => other.profile.uuid === ref.profile.uuid && other.inbound.tag === ref.inbound.tag) === i);
-  return <div className="fb-selection">
-    <label>Транспорт входа<select value={settings?.network || ''} onChange={event => {
-      const network = event.target.value;
-      change({ transport: network === 'grpc' ? { network, serviceName: 'grpc' } :
-        network ? { network, path: '/', ...(network === 'xhttp' && { mode: 'auto' }) } : undefined });
-    }}>
-      <option value="">Использовать профиль</option>
-      {networks.map(network => <option key={network} value={network}>{network === 'ws' ? 'WebSocket' : network}</option>)}
-    </select></label>
-    {settings && (settings.network === 'grpc'
-      ? <label>Имя службы gRPC<input value={settings.serviceName} onChange={e => update({ serviceName: e.target.value })} /></label>
-      : <label>Путь транспорта<input value={settings.path} onChange={e => update({ path: e.target.value })} /></label>)}
-    {settings?.network === 'xhttp' && <label>Режим XHTTP<select value={settings.mode} onChange={e => update({ mode: e.target.value })}>
-      {xhttpModes.map(mode => <option key={mode}>{mode}</option>)}
-    </select></label>}
-    {settings && targets.map(({ profile, inbound }) => <Action key={profile.uuid + inbound.tag} onClick={async () => {
-      const current = await readProfile(panel, profile.uuid);
-      const fragment = inboundSection(current.config, inbound.tag, 'protection');
-      const initial = applyTransport(fragment.original, settings);
-      open({ panel, profile: current, initial, fragment: { ...fragment, title: 'Транспорт · ' + inbound.tag } });
-    }}>Сверить с профилем · {profile.name} · {inbound.tag}</Action>)}
-  </div>;
-}
-
 function Traffic({ graph, block }) {
   const incoming = graph.edges.filter(e => e.target === block.id);
   const outgoing = graph.edges.filter(e => e.source === block.id).sort(byPriority);
@@ -166,7 +134,6 @@ function Preview({ block, result, servers }) {
   const node = result.next.nodes.find(n => n.id === block.id);
   const rows = [
     ['Название', node.name], ['Серверы', node.backend || node.servers?.map(id => servers.find(s => s.id === id)?.host || 'удалён').join(', ')],
-    ['Транспорт', node.transport?.network], ['Путь', node.transport?.path], ['Режим XHTTP', node.transport?.mode], ['Служба gRPC', node.transport?.serviceName],
     ['Адрес', node.address || node.host], ['Порт', node.port], ['SNI', node.sni],
     ['Вход Xray', node.inbound], ['Выход Xray', node.tag], ['Прямой выход', node.directTag],
   ];
@@ -255,7 +222,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             {settings}
           </>}
           {tab === 'connection' && <>
-            {node.servers && <>{settings}<TransportFields {...{ node, change, refs, panel: ready, open }} /></>}
+            {node.servers && settings}
             <div className="cols">
               {'host' in node ? input('host', 'Публичный адрес', 'edge.example.org') : input('inbound', 'Тег входа Xray · inboundTag')}
               <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" onChange={e => change({ port: Number(e.target.value) })} /></label>

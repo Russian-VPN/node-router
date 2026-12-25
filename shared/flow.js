@@ -1,5 +1,3 @@
-import { transportSettings } from './flow-transport.js';
-
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
 export const kinds = {
   gateway: 'Balanced Gateway', internet: 'Интернет',
@@ -51,10 +49,6 @@ function parseNode(n) {
     check(Array.isArray(n.servers) && n.servers.length <= (n.kind === 'entry' ? 32 : 1)
       && n.servers.every(validTag), 'Проверьте список серверов');
     node.servers = [...new Set(n.servers)];
-    if (n.transport != null) {
-      try { node.transport = transportSettings(n.transport); }
-      catch (error) { throw Object.assign(error, { field: 'transport' }); }
-    }
     if (n.backend !== undefined && n.backend !== '') {
       check(!node.servers.length, 'Выберите сервер из реестра или укажите адрес вручную');
       check(validHost(n.backend), 'Укажите домен или IPv4 ноды без порта');

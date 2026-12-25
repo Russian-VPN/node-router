@@ -95,18 +95,3 @@ test('profile edits affect only the chosen fragment and preserve unrelated setti
   assert.throws(() => inboundSection(config, 'IN', 'network').replace(null));
   assert.throws(() => inboundSection(config, 'IN', 'fallbacks').replace([1]));
 });
-
-test('transport changes survive the draft and preserve the rest of the Xray inbound', async () => {
-  const { parseGraph } = await import('../shared/flow.js');
-  const { applyTransport } = await import('../shared/flow-transport.js');
-  const graph = emptyGraph();
-  const transport = { network: 'xhttp', path: '/lab', mode: 'stream-up' };
-  const block = { ...newBlock('entry', 'lab', 200, 0), transport };
-  graph.nodes.push(block);
-  assert.deepEqual(parseGraph(graph).nodes.at(-1).transport, transport);
-  const stream = { network: 'xhttp', security: 'tls', xhttpSettings: { extra: { xPaddingBytes: '100-200' } } };
-  assert.deepEqual(applyTransport(stream, transport), { ...stream, xhttpSettings: { ...stream.xhttpSettings, path: '/lab', mode: 'stream-up' } });
-  assert.throws(() => applyTransport({ network: 'tcp' }, transport));
-  block.transport = { ...transport, path: '/bad path' };
-  assert.throws(() => parseGraph(graph), /Укажите путь/);
-});
