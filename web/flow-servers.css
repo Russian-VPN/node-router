@@ -1,11 +1,15 @@
 .vps-box { width:100%; height:100%; position:relative; border:1px solid #50718f; border-radius:18px; background:#142336eb; color:#e6edff }
 .selected .vps-box { border-color:#9ec8ef }
-.vps-head { display:flex; gap:10px; align-items:center; padding:13px 16px; cursor:grab; height:70px }
-.vps-head .icon { color:#91c7ff; width:25px; height:25px }
-.studio .vps-head button { display:grid; gap:4px; text-align:left; background:none; border:none; min-width:0; padding:0; cursor:grab }
+.vps-head { display:flex; align-items:center; height:76px; padding-right:12px }
+.vps-head .icon { color:#91c7ff; width:25px; height:25px; flex:none }
+.studio .vps-head button { display:flex; align-items:center; background:none; border:none; min-width:0; padding:0; cursor:pointer }
+.studio .vps-head .vps-toggle { flex:1; height:100%; gap:10px; padding:0 6px 0 16px; text-align:left }
+.vps-toggle span { display:grid; gap:4px; min-width:0; flex:1 }
 .vps-head small,.vps-head strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .vps-head small { color:#9bb6ce }
-.studio .vps-head .vps-toggle { margin-left:auto; flex:none; place-content:center; background:#253d54; width:34px; cursor:pointer; font-size:18px }
+.studio .vps-head .vps-settings,.vps-toggle b { display:grid; place-content:center; flex:none; width:32px; height:32px; border-radius:9px; color:#bddbfb; font-size:19px }
+.vps-toggle b { background:#253d54 }
+.studio .vps-head .vps-settings:hover,.vps-toggle:hover b { background:#355776 }
 .studio .vps-add { position:absolute; bottom:10px; left:15px; width:calc(100% - 30px); background:#192e43; color:#b9d6f2; border:1px dashed #425f7b }
 .vps-box .react-flow__handle { z-index:3; width:16px; height:16px; background:#91c7ff; border:3px solid #142336 }
 .vps-port { position:absolute; left:20px; width:82px; border-top:1px dashed #698aa6; pointer-events:none }

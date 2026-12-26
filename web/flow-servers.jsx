@@ -16,10 +16,13 @@ export function ServerNode({ data }) {
   return <div className={data.raised ? 'vps-box vps-raised' : 'vps-box'}>
     <Handle type="target" position={Position.Left} style={{top: node.collapsed || !count ? '50%' : 113 + (count-1)*45}} />
     <div className="vps-head">
-      <Icon name="server" />
-      <button onClick={edit}><strong>{node.name}</strong><small>{host || 'Нет в реестре'} · {count} {unit}</small></button>
-      <button className="nodrag vps-toggle" aria-label={node.collapsed ? 'Развернуть сервер' : 'Свернуть сервер'}
-        aria-expanded={!node.collapsed} onClick={toggle}>{node.collapsed ? '＋' : '−'}</button>
+      <button className="vps-toggle" aria-expanded={!node.collapsed} onClick={toggle}>
+        <Icon name="server" />
+        <span><strong>{node.name}</strong><small>{host || 'Нет в реестре'} · {count} {unit}</small></span>
+        <b aria-hidden="true">{node.collapsed ? '＋' : '−'}</b>
+      </button>
+      <button className="nodrag vps-settings" aria-label={'Настройки сервера ' + node.name}
+        title="Настройки сервера" onClick={edit}>⚙</button>
     </div>
     {!node.collapsed && <>
       {!!count && <div className="vps-bus" style={{height: (count - 1) * 90 + 1}} />}
