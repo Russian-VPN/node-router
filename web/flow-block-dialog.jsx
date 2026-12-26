@@ -20,8 +20,6 @@ const hints = {
   fallbacks: 'Запасные маршруты входа Xray определяют, куда направлять соединения, которые не прошли обработку протоколом.',
   network: 'Сверьте адреса серверов и сетевые параметры входа Xray.',
   hosts: 'Проверьте публичные адреса, порты и хосты в Remnawave.',
-  preview: '«Готово» сохранит блок в черновике. Публикация правил и изменения в Remnawave подтверждаются отдельно.',
-  check: 'Проверка полей блока и его связей выполняется локально. Доступность серверов не проверяется.',
 };
 
 function Tabs({ tabs, tab, go, issues, id }) {
@@ -129,22 +127,6 @@ function Traffic({ graph, block }) {
   </>;
 }
 
-function Preview({ block, result, servers }) {
-  if (!result.next) return <p className="bad">{result.issues[0].message}</p>;
-  const node = result.next.nodes.find(n => n.id === block.id);
-  const rows = [
-    ['Название', node.name], ['Серверы', node.backend || node.servers?.map(id => servers.find(s => s.id === id)?.host || 'удалён').join(', ')],
-    ['Адрес', node.address || node.host], ['Порт', node.port], ['SNI', node.sni],
-    ['Вход Xray', node.inbound], ['Выход Xray', node.tag], ['Прямой выход', node.directTag],
-  ];
-  return <>
-    {rows.filter(([, v]) => v).map(([title, value]) => <div className="fb-pair" key={title}><small>{title}</small><strong>{value}</strong></div>)}
-    {result.routes.map((r, i) => <div key={i} className="fb-selection">{r.sni || 'Без SNI'} → {r.target || 'Нет сервера'}:{r.port}</div>)}
-    {!!result.rules.length && <div className="studio-profile"><strong>Правила Xray</strong><pre>{JSON.stringify(result.rules, null, 2)}</pre></div>}
-    {!result.rules.length && !result.routes.length && <Traffic graph={result.next} block={node} />}
-  </>;
-}
-
 export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const id = useId();
   const { ask } = useDialogs();
@@ -245,21 +227,9 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             {settings}
             <Traffic graph={graph} block={node} />
           </>}
-          {tab === 'preview' && <Preview block={node} result={result} servers={servers} />}
-          {tab === 'check' && <>
-            {!issues.length && <div className="fb-selection good">Проблем с настройками блока не найдено.</div>}
-            {issues.map((item, i) => <button key={i} type="button" className="fb-issue" onClick={() => go(item.tab)}>
-              <strong className={item.blocking ? 'bad' : 'fb-warn'}>{sections[item.tab]} →</strong>{item.message}
-            </button>)}
-            <p>Ошибки нужно исправить до сохранения. Предупреждения позволяют продолжить сборку схемы.</p>
-          </>}
         </div>
       </div>
       <div className="actions fb-footer">
-        <button type="button" className="fb-status" onClick={() => go('check')}>
-          {result.next ? issues.length ? <span className="fb-warn">Предупреждения · {issues.length}</span>
-            : <span className="good">✓ Конфигурация верна</span> : <span className="bad">Ошибки · {issues.length}</span>}
-        </button>
         {edit && !fixed(node.kind) && <Action className="danger" onClick={async () => {
           if (await ask('Убрать блок и все его связи со схемы? Сервер останется в реестре.')) update(removeBlock(graph, node.id));
         }}>Удалить</Action>}

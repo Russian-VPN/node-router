@@ -6,15 +6,13 @@ export const sections = {
   servers: 'Серверы', general: 'Основное', mode: 'Режим подключения', connection: 'Подключение',
   protection: 'Защита', sniffing: 'Распознавание трафика', traffic: 'Путь трафика',
   fallbacks: 'Запасные маршруты', network: 'Сетевые привязки', hosts: 'Хосты',
-  preview: 'Что будет применено', check: 'Проверка конфигурации',
 };
 
 export function blockTabs(kind) {
-  const tabs = router(kind)
+  return router(kind)
     ? ['servers', 'mode', 'connection', 'protection', 'sniffing', 'traffic', 'fallbacks', 'network']
     : ['general', ...(['ingress', 'cdn'].includes(kind) ? ['connection'] : []),
       ...(['gateway', 'haproxy', 'ingress', 'cdn'].includes(kind) ? ['hosts'] : []), 'traffic'];
-  return [...tabs, 'preview', 'check'];
 }
 
 // Keep one card for a unique match. Never infer an SSH association from a shared address.
@@ -32,28 +30,22 @@ export function serverCards(panel, servers) {
 export function inspectBlock(graph, node, servers, panel) {
   const tabs = blockTabs(node.kind);
   const issues = [];
-  let next, rules = [], routes = [];
+  let next;
   const warn = (tab, message) => issues.push({ tab, message });
   try {
     next = replaceBlock(graph, node);
   } catch (error) {
     const tab = { port: 'connection', host: 'connection', inbound: 'connection', sni: 'protection',
       tag: 'traffic', directTag: 'traffic' }[error.field] || tabs[0];
-    return { issues: [{ tab, message: error.message, blocking: true }], routes, rules };
+    return { issues: [{ tab, message: error.message, blocking: true }] };
   }
   const normalized = next.nodes.find(n => n.id === node.id);
   const plan = planRouting(next, servers);
   for (const issue of plan.issues.filter(i => i.id === node.id)) {
     warn(issue.field === 'servers' ? 'servers' : 'traffic', issue.message);
   }
-  const out = next.edges.filter(e => e.source === node.id).sort(byPriority);
-  if (node.kind === 'haproxy') {
-    routes = out.map(edge => next.nodes.find(n => n.id === edge.target)).map(entry => ({
-      sni: entry.sni, port: entry.port, target: entry.backend || (entry.servers.length === 1 ? servers.find(s => s.id === entry.servers[0])?.host : null),
-    }));
-  }
   if (node.servers) {
-    rules = out.map(edge => xrayRule(normalized, edge, next.nodes.find(n => n.id === edge.target)));
+    const rules = next.edges.filter(e => e.source === node.id).sort(byPriority).map(edge => xrayRule(normalized, edge, next.nodes.find(n => n.id === edge.target)));
     if (graph.edges.some(e => e.target === node.id && graph.nodes.some(n => n.id === e.source && n.kind === 'haproxy'))) {
       if (!node.sni) warn('protection', 'Для маршрута HAProxy укажите SNI.');
       if (node.servers.length > 1) warn('servers', 'Для HAProxy выберите одну ноду на каждый SNI.');
@@ -67,7 +59,7 @@ export function inspectBlock(graph, node, servers, panel) {
         warn('traffic', ref.node.name + ' · в профиле нет выхода ' + rule.outboundTag + '.');
     }
   }
-  return { next, issues, rules, routes };
+  return { next, issues };
 }
 
 // A section edit is confined to one uniquely identified inbound. The full

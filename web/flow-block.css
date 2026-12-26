@@ -36,7 +36,7 @@
 .fb-selection .rw-tags span { color:var(--accent); background:#b5f6900b; border-color:#b5f69020; font:500 12px/1.6 system-ui,sans-serif; padding:3px 8px }
 .fb-pair input[type=search] { width:min(100%,213px); padding:7px 11px; font-size:12px }
 .fb-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
-.studio .fb-cards button,.studio .fb-issue { display:grid; justify-content:stretch; align-content:start; text-align:left; gap:2px; padding:12px 15px; font-weight:450; overflow-wrap:anywhere }
+.studio .fb-cards button { display:grid; justify-content:stretch; align-content:start; text-align:left; gap:2px; padding:12px 15px; font-weight:450; overflow-wrap:anywhere }
 .studio .fb-cards button { background:#161f2c; border-color:#334053; transform:none }
 .fb-cards button:hover { background:#1b293b; border-color:#607289 }
 .studio .fb-cards button[aria-pressed=true] { background:#1c302b; border-color:#74ab6e }
@@ -45,7 +45,7 @@
 .fb-cards button span { position:absolute; right:10px; top:10px; padding:1px 6px; background:#ffffff0a; border:1px solid #ffffff15; border-radius:6px; color:#c6d6e9; font-size:10px }
 .fb-content .studio-profile pre { white-space:pre-wrap; max-height:none }
 .fb-editor .fb-footer { margin:0; padding:15px 0 18px; flex-wrap:wrap }
-.fb-footer .fb-status { margin-right:auto; padding:4px; background:transparent; border-color:transparent; font-size:12px }
+.fb-footer .danger { margin-right:auto }
 .fb-footer .primary { min-width:84px }
 @media(max-width:780px) {
   .studio dialog.wide:has(> .fb-editor) { width:calc(100% - 12px); max-width:none; max-height:none; height:calc(100dvh - 14px); border-radius:15px }
@@ -65,9 +65,7 @@
   .fb-footer button { padding:6px 9px; font-size:12px }
 }
 @media(max-width:540px) {
-  .fb-editor .fb-status { width:100%; justify-content:flex-start; min-height:22px; padding-block:1px }
   .fb-cards { grid-template-columns:1fr }
-  .fb-footer .danger { margin-right:auto }
   .fb-sync strong { display:block; max-height:3.2em; overflow:auto }
 }
 @media(max-height:540px) {

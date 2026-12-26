@@ -7,7 +7,7 @@ import { chooseNode } from '../web/flow-remnawave.js';
 
 test('node sections follow the demonstration and other blocks only expose relevant controls', () => {
   assert.deepEqual(blockTabs('entry'), ['servers', 'mode', 'connection', 'protection', 'sniffing',
-    'traffic', 'fallbacks', 'network', 'preview', 'check']);
+    'traffic', 'fallbacks', 'network']);
   assert.deepEqual(blockTabs('transit'), blockTabs('entry'));
   assert.ok(blockTabs('haproxy').includes('hosts'));
   assert.ok(!blockTabs('warp').includes('servers'));
@@ -15,7 +15,7 @@ test('node sections follow the demonstration and other blocks only expose releva
     const tabs = blockTabs(kind);
     assert.equal(new Set(tabs).size, tabs.length);
     assert.ok(tabs.every(tab => sections[tab]));
-    assert.deepEqual(tabs.slice(-2), ['preview', 'check']);
+    assert.ok(!tabs.includes('preview') && !tabs.includes('check'));
   }
 });
 
@@ -37,13 +37,12 @@ test('a field on an inactive tab can prevent saving and identifies the section t
   assert.deepEqual(graph, before);
 });
 
-test('the preview uses the pending values, sorts rules and adds automatic exits only once', () => {
+test('block validation uses the pending values and adds automatic exits only once', () => {
   const graph = sampleGraph();
   const entry = graph.nodes.find(n => n.kind === 'entry');
   const result = inspectBlock(graph, { ...entry, inbound: 'NEW' }, sampleServers);
   assert.deepEqual(result.issues, []);
-  assert.deepEqual(result.rules.map(r => r.inboundTag), [['NEW'], ['NEW']]);
-  assert.deepEqual(result.rules.map(r => r.outboundTag), ['warp-01', 'transit']);
+  assert.equal(result.next.nodes.find(n => n.id === entry.id).inbound, 'NEW');
   assert.notEqual(entry.inbound, 'NEW');
   const warp = newBlock('warp', 'extra', 0, 0);
   const created = inspectBlock(graph, warp, sampleServers);
@@ -62,7 +61,7 @@ test('an unfinished draft remains editable and warns about missing targets and S
   assert.ok(next);
   assert.deepEqual(issues.map(i => i.tab), ['servers', 'protection']);
   const assigned = inspectBlock(graph, { ...entry, sni: 'vpn.example.org', backend: '192.0.2.8' }, []);
-  assert.deepEqual(inspectBlock(assigned.next, ha, []).routes, [{ sni: 'vpn.example.org', port: 443, target: '192.0.2.8' }]);
+  assert.deepEqual(assigned.issues, []);
 });
 
 test('one server card per unique match and no automatic SSH binding for ambiguous addresses', () => {
