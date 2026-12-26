@@ -172,10 +172,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           {message && <small role="status" className="good">{message}</small>}
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
-            <div className="cols">
-              <label>Сегмент<input readOnly value={kinds[node.kind]} /></label>
-              {input('name', 'Название')}
-            </div>
+            {input('name', 'Название')}
             {node.servers && <ServerPicker {...{ graph, servers, change, input, query, search }} block={node} panel={ready} />}
             {node.kind === 'haproxy' && <>
               {input('address', 'Адрес HAProxy на схеме', 'proxy.example.org')}
