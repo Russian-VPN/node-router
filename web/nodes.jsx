@@ -1,3 +1,4 @@
+import { PanelSync } from './remnawave.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { Action, Badge, Card, Form, JsonPreview, Modal, NodeStatus, PageTemplates, SshFields, Submit, api, date, enc, nodeHealthState, useDialogs, withFingerprint } from './ui.jsx';
 import { DomainCheck, RemnaDeploymentFields } from './deployments.jsx';
@@ -208,8 +209,9 @@ export function Remnawave({ showDetails, target, back }) {
     await reload();
   }
   return <section className="page">
-    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Remnawave</h1><p>Установка и управление нодами Remnawave.</p></div><Action className="primary" onClick={back}>К серверам</Action></header>
-    <div className="section-heading"><h2>Ноды Remnawave</h2><Action onClick={reload} onError={setError}>Обновить</Action></div>
+    <header><div><div className="eyebrow">ИНФРАСТРУКТУРА</div><h1>Remnawave</h1><p>Конфигурация панели и управление нодами.</p></div><Action className="primary" onClick={back}>К серверам</Action></header>
+    <PanelSync />
+    <div className="section-heading"><h2>Установки через Node Router</h2><Action onClick={reload} onError={setError}>Обновить</Action></div>
     {error && <p className="bad" role="alert">{error}</p>}
     <div className="stack">{data?.nodes.length ? data.nodes.map(node => {
       const path = `/remnawave/nodes/${enc(node.id)}`;
@@ -228,7 +230,7 @@ export function Remnawave({ showDetails, target, back }) {
            {node.status === 'error' && <Action onClick={async () => { await api(`${path}/retry`, 'POST'); await reload(); }}>Повторить установку</Action>}
            {!node.deploymentId && !['pending', 'installing'].includes(node.status) && <Action className="danger" onClick={async () => { if (await ask('Удалить ноду из панели? Контейнеры на сервере останутся.')) { await api(path, 'DELETE'); await reload(); } }}>Удалить из панели</Action>}</div>
       </Card>;
-    }) : <p className="empty">Ноды Remnawave ещё не добавлены.</p>}</div>
+    }) : <p className="empty">Через Node Router пока не установлено ни одной ноды.</p>}</div>
     {adding && <Modal title="Добавить ноду Remnawave" close={() => target ? back() : setAdding(false)}><Form onSave={save}>
       {target ? <p>{target.host} · Ubuntu 24.04 · требуется root или sudo</p> : <SshFields />}<RemnaDeploymentFields draft={target || {}} />
        <Submit>Добавить ноду</Submit>

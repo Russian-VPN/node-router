@@ -7,12 +7,14 @@ import { Settings } from './settings.jsx';
 import { Diagnostics } from './diagnostics.jsx';
 import { Action, DialogProvider, Form, Modal, Submit, api } from './ui.jsx';
 
+import { FlowStudio } from './flow-studio.jsx';
 import { NetworkMap } from './network-map.jsx';
 import { Servers } from './servers.jsx';
 
 const navigation = [
   ['servers','Серверы','M3 3h18v7H3z M3 14h18v7H3z M6 6h2 M6 17h2'],
   ['map', 'Карта сети', 'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18z M3 12h18 M12 3c-5 4-5 14 0 18 5-4 5-14 0-18z'],
+  ['flow', 'Flow Studio', 'M3 9h6v6H3z M15 3h6v6h-6z M15 15h6v6h-6z M9 12h3V6h3 M12 12v6h3'],
   ['deployments', 'Развёртывания', 'M4 4h16v6H4z M4 14h16v6H4z M7 7h2 M7 17h2'],
   ['accounts', 'Аккаунты', 'M3 7l9-4 9 4-9 4-9-4z M3 12l9 4 9-4 M3 17l9 4 9-4'],
   ['cdn', 'Серверы / CDN', 'M3 12h18 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M12 3c-5 4-5 14 0 18 5-4 5-14 0-18z'],
@@ -20,32 +22,35 @@ const navigation = [
   ['settings', 'Настройки', 'M4 7h5m6 0h5 M4 17h10m6 0h1 M15 7a3 3 0 1 0-6 0 3 3 0 0 0 6 0z M20 17a3 3 0 1 0-6 0 3 3 0 0 0 6 0z'],
 ];
 
-const primary = ['servers', 'map', 'settings'];
-const atMap = () => location.hash === '#/map';
+const primary = ['servers', 'map', 'flow', 'remna', 'settings'];
+// Older bookmarks should open the editor with its existing draft.
+if (location.hash === '#/flow/remnawave') history.replaceState(null, '', '#/flow');
+const linkedPage = () => ({ '#/map': 'map', '#/flow': 'flow', '#/remna': 'remna' })[location.hash];
 
 function Panel() {
   const [user, setUser] = useState(null);
-  const [page, setPage] = useState(atMap() ? 'map' : 'servers');
+  const [page, setPage] = useState(linkedPage() || 'servers');
+  const [savingFlow, setSavingFlow] = useState(false);
   const [target, setTarget] = useState(null);
   const [tools, toggle] = useState(false);
   function navigate(id, server = null) {
-    if (id === 'servers' || id === 'map') location.hash = '#/' + id;
-    else if (atMap()) history.replaceState(null, '', location.pathname + location.search);
+    if (['servers', 'map', 'flow', 'remna'].includes(id)) location.hash = '#/' + id;
+    else if (linkedPage()) history.replaceState(null, '', location.pathname + location.search);
     setTarget(server);
     setPage(id);
     setError('');
     toggle(!primary.includes(id));
   }
   useEffect(() => {
-    const followMap = () => {
-      if (atMap() || page === 'map') {
-        setPage(atMap() ? 'map' : 'servers');
+    const followHash = () => {
+      if (linkedPage() || ['map', 'flow', 'remna'].includes(page)) {
+        setPage(linkedPage() || 'servers');
         setError('');
         toggle(false);
       }
     };
-    window.addEventListener('hashchange', followMap);
-    return () => window.removeEventListener('hashchange', followMap);
+    window.addEventListener('hashchange', followHash);
+    return () => window.removeEventListener('hashchange', followHash);
   }, [page]);
   const [overview, setOverview] = useState({ deployments: [], nodes: [] });
   const [modal, setModal] = useState(null);
@@ -90,8 +95,9 @@ function Panel() {
         <Action onClick={async () => { await api('/auth/logout', 'POST'); location.replace('/login'); }}>Выйти</Action>
       </div>
     </aside>
-    <main className={page === 'map' ? 'map-main' : undefined}>
+    <main className={page === 'map' ? 'map-main' : page === 'flow' ? 'studio-main' : undefined}>
       {page === 'map' && <NetworkMap />}
+      {(page === 'flow' || savingFlow) && <div hidden={page !== 'flow'}><FlowStudio onPending={setSavingFlow} /></div>}
       {error && <p role="alert" className="bad">{error}</p>}
       {page === 'servers' && <Servers navigate={navigate} />}
       {page === 'deployments' && <Deployments data={overview.deployments} nodes={overview.nodes} refresh={refreshDeployments} add={addDeployment} changeModel={target => setModal({ kind:'deployment', target })} editNote={editNote} openCdn={() => setPage('cdn')} openRemna={() => setPage('remna')} showDetails={showDetails} openDiagnostics={openDiagnostics} />}

@@ -1,3 +1,4 @@
+import { flowRoutes } from './flow.js';
 import { mapLocationRoutes } from './map-locations.js';
 import { actionRoutes } from './actions/index.js';
 import { ApiError } from './providers.js';
@@ -49,6 +50,8 @@ function mergeManaged(items) {
   return items;
 }
 
+export const listServers = async () => mergeManaged(await run('list'));
+
 export function inventoryRoutes(api) {
   actionRoutes(api,()=>inventory);
   // Check external input before resolving any previously stored credentials.
@@ -67,8 +70,8 @@ export function inventoryRoutes(api) {
   api.post('/automation/preview', async (req,res) => res.json(await run('preview', null, req.body)));
   api.post('/automation/apply', async (req,res) => res.json(await run('apply', null, req.body)));
   api.get('/servers/:id/versions', async (req,res) => res.json(await run('versions', req.params.id)));
-  const listServers = async () => mergeManaged(await run('list'));
   mapLocationRoutes(api, listServers);
+  flowRoutes(api, listServers);
   api.get('/servers', async (_req, res) => res.json(await listServers()));
   api.post('/servers', async (req, res) => res.status(201).json(await run('add', null, req.body)));
   api.patch('/servers/:id', async (req, res) => res.json(await run('edit', req.params.id, req.body)));
