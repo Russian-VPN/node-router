@@ -1,3 +1,5 @@
+import { visualLink } from '../shared/flow-servers.js';
+import { matches } from './flow-remnawave.js';
 import { useEffect, useId, useState } from 'react';
 import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
 import { Action, Modal, useDialogs } from './ui.jsx';
@@ -119,7 +121,7 @@ function Traffic({ graph, block }) {
     </div>}
     {outgoing.map(e => <div className="fb-selection" key={e.target}>
       <div className="fb-pair"><strong>{get(e.target).name}</strong>
-        <small>{block.kind === 'haproxy' ? get(e.target).sni || 'Без SNI' : e.priority ? 'Приоритет ' + e.priority : 'Основной'}</small></div>
+        <small>{visualLink(block, get(e.target)) ? 'Только на схеме' : block.kind === 'haproxy' ? e.sni || get(e.target).sni || 'Без SNI' : e.priority ? 'Приоритет ' + e.priority : 'Основной'}</small></div>
       {e.conditions.map(c => <small key={c.type}>{fields[c.type]} · {c.values.join(', ')}</small>)}
     </div>)}
     <p>{block.kind === 'gateway' ? 'Нажмите на линию от клиента, чтобы указать адрес и порт из подписки.'
@@ -137,7 +139,10 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const [selection, select] = useState('');
   const [message, report] = useState('');
   const [query, search] = useState('');
-  const tabs = blockTabs(node.kind);
+  const tabs = blockTabs(node.kind, node.parent);
+  const box = graph.nodes.find(n => n.id === node.parent);
+  const host = servers.find(s => s.id === box?.serverId)?.host;
+  const candidates = host ? ready?.nodes.filter(n => matches(n, host)) || [] : [];
   const [tab, go] = useState(tabs[0]);
   const edit = graph.nodes.some(n => n.id === node.id);
   const change = patch => {
@@ -158,7 +163,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
     : tab === 'traffic' ? null : <div className="fb-selection"><p>{error || panel?.error ||
       (demo ? 'В примере используются вымышленные серверы. Настройки Xray доступны в рабочей схеме.'
         : panel?.connected ? 'Загрузка данных панели…' : 'Для работы с профилями и хостами подключите API-токен в разделе «Remnawave».')}</p></div>;
-  const title = kinds[node.kind];
+  const title = box ? 'Xray · ' + box.name : kinds[node.kind];
   const heading = <div className="fb-heading">
     <i><Icon name={node.kind} /></i>
     <div><h2>{title}</h2><p>{node.servers ? 'Настройте сервер, подключение, защиту и маршруты ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
@@ -168,12 +173,17 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
       <div className="fb-work">
         <Tabs {...{ tab, tabs, go, issues, id }} />
         <div role="tabpanel" id={id + '-body'} aria-labelledby={id + tab} tabIndex={0} key={tab} className="fb-content">
-          <div className="fb-intro"><h3>{sections[tab]}</h3><p>{hints[tab]}</p></div>
+          <div className="fb-intro"><h3>{sections[tab]}</h3><p>{box && tab === 'protection' ? 'Параметры защиты входа Xray. SNI для HAProxy задаётся на связи.' : hints[tab]}</p></div>
           {message && <small role="status" className="good">{message}</small>}
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
             {input('name', 'Название')}
-            {node.servers && <ServerPicker {...{ graph, servers, change, input, query, search }} block={node} panel={ready} />}
+            {box && <div className="fb-selection">Сервер · {box.name} · {host || 'Нет в реестре'}</div>}
+            {box && candidates.length > 1 && <label>Нода Remnawave<select value={node.remnaId || ''} onChange={e => change({ remnaId: e.target.value })}>
+              <option value="">Выберите ноду</option>
+              {candidates.map(n => <option key={n.uuid} value={n.uuid}>{n.name}</option>)}
+            </select></label>}
+            {!box && node.servers && <ServerPicker {...{ graph, servers, change, input, query, search }} block={node} panel={ready} />}
             {node.kind === 'haproxy' && <>
               {input('address', 'Адрес HAProxy на схеме', 'proxy.example.org')}
               <p>Адрес служит подписью. После подтверждения маршруты синхронизируются на всех включённых HAProxy.</p>
@@ -185,7 +195,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           {tab === 'mode' && <>
             <div className="cols studio-modes">
               <button type="button" disabled={!ready} onClick={() => {
-                if (!refs.some(r => r.node)) return go('servers');
+                if (!refs.some(r => r.node)) return go(tabs[0]);
                 if (active) change({ inbound: active.tag, port: active.port || node.port });
                 go('connection');
               }}>Из профиля Remnawave<small>{active ? 'Взять вход ' + active.tag + ' и его порт' : 'Выбрать активный вход ноды'}</small></button>
@@ -201,14 +211,14 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             </div>
             {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI задаётся отдельно на входной ноде.</p>}
           </>}
-          {tab === 'protection' && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
+          {!box && tab === 'protection' && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
           {tab === 'network' && <>
             {node.backend && <div className="fb-selection">{node.backend} · без SSH</div>}
             {node.servers.map(serverId => {
               const s = servers.find(s => s.id === serverId);
               return <div className="fb-selection" key={serverId}>{s ? s.host + ' · SSH ' + (s.sshPort || 22) + ' · Xray ' + node.port : 'Сервер удалён'}</div>;
             })}
-            <button type="button" onClick={() => go('servers')}>Изменить привязку к серверам</button>
+            {!box && <button type="button" onClick={() => go('servers')}>Изменить привязку к серверам</button>}
           </>}
           {['protection', 'sniffing', 'network', 'fallbacks', 'hosts'].includes(tab) && settings}
           {tab === 'traffic' && <>

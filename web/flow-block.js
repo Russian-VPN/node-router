@@ -1,4 +1,4 @@
-import { byPriority, planRouting, router, xrayRule } from '../shared/flow.js';
+import { planRouting, router } from '../shared/flow.js';
 import { replaceBlock } from './flow-data.js';
 import { blockBindings, matches } from './flow-remnawave.js';
 
@@ -8,9 +8,9 @@ export const sections = {
   fallbacks: 'Запасные маршруты', network: 'Сетевые привязки', hosts: 'Хосты',
 };
 
-export function blockTabs(kind) {
+export function blockTabs(kind, parent) {
   return router(kind)
-    ? ['servers', 'mode', 'connection', 'protection', 'sniffing', 'traffic', 'fallbacks', 'network']
+    ? [parent ? 'general' : 'servers', 'mode', 'connection', 'protection', 'sniffing', 'traffic', 'fallbacks', 'network']
     : ['general', ...(kind === 'cdn' ? ['connection'] : []),
       ...(['haproxy', 'cdn'].includes(kind) ? ['hosts'] : []), 'traffic'];
 }
@@ -28,7 +28,7 @@ export function serverCards(panel, servers) {
 }
 
 export function inspectBlock(graph, node, servers, panel) {
-  const tabs = blockTabs(node.kind);
+  const tabs = blockTabs(node.kind, node.parent);
   const issues = [];
   let next;
   const warn = (tab, message) => issues.push({ tab, message });
@@ -37,16 +37,15 @@ export function inspectBlock(graph, node, servers, panel) {
   } catch (error) {
     const tab = { port: 'connection', host: 'connection', inbound: 'connection', sni: 'protection',
       tag: 'traffic', directTag: 'traffic' }[error.field] || tabs[0];
-    return { issues: [{ tab, message: error.message, blocking: true }] };
+    return { issues: [{ tab: tabs.includes(tab) ? tab : tabs[0], message: error.message, blocking: true }] };
   }
-  const normalized = next.nodes.find(n => n.id === node.id);
   const plan = planRouting(next, servers);
   for (const issue of plan.issues.filter(i => i.id === node.id)) {
-    warn(issue.field === 'servers' ? 'servers' : 'traffic', issue.message);
+    warn(issue.field === 'servers' ? tabs[0] : 'traffic', issue.message);
   }
   if (node.servers) {
-    const rules = next.edges.filter(e => e.source === node.id).sort(byPriority).map(edge => xrayRule(normalized, edge, next.nodes.find(n => n.id === edge.target)));
-    if (graph.edges.some(e => e.target === node.id && graph.nodes.some(n => n.id === e.source && n.kind === 'haproxy'))) {
+    const rules = plan.profiles.find(p => p.id === node.id)?.routing.rules || [];
+    if (!node.parent && graph.edges.some(e => e.target === node.id && graph.nodes.some(n => n.id === e.source && n.kind === 'haproxy'))) {
       if (!node.sni) warn('protection', 'Для маршрута HAProxy укажите SNI.');
       if (node.servers.length > 1) warn('servers', 'Для HAProxy выберите одну ноду на каждый SNI.');
     }

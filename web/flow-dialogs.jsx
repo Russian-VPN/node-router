@@ -1,8 +1,9 @@
+import { visualLink } from '../shared/flow-servers.js';
 import { DnsResult } from './flow-dns.jsx';
 import { HostFields } from './flow-remnawave-fields.jsx';
 import { RemoteEditor, FlowProfile, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
-import { canLink, fields, kinds, parseGraph, router } from '../shared/flow.js';
+import { canConnect, fields, kinds, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
 import geosite from './geosite.json';
 import { Icon } from './flow-icons.jsx';
@@ -57,19 +58,25 @@ export function EdgeDialog({ graph, edge, close, update }) {
   const [priority, order] = useState(edge.priority || 100);
   const [rows, set] = useState(edge.conditions.length ? edge.conditions.map(c => ({ type: c.type, text: c.values.join(', ') })) : [{ type: 'geosite', text: '' }]);
   const replace = (i, row) => set(rows.map((r, k) => i === k ? row : r));
-  const conditional = router(node?.kind) && specific;
+  const visual = visualLink(node, end);
+  const proxy = node?.kind === 'haproxy' && ['server','dns'].includes(end?.kind);
+  const [sni, setSni] = useState(edge.sni || '');
+  const conditional = !visual && router(node?.kind) && specific;
   const conditions = conditional ? rows.map(r => ({ type: r.type, values: r.text.trim().split(/[,\s]+/).filter(Boolean) })) : [];
   const next = { source: from, target: to, priority: conditional ? priority : 0, conditions };
   const client = node?.kind === 'gateway';
   const [port, setPort] = useState(edge.port || 443);
   const dns = end?.kind === 'dns';
-  if (dns) next.port = port;
-  else if (client) {
+  const needsPort = dns || proxy || (router(node?.kind) && end?.kind === 'server');
+  if (proxy) next.sni = sni.trim();
+  if (needsPort) next.port = port;
+  else if (client && end?.kind !== 'server') {
     const endpoints = addresses.filter(a => a.host.trim()).map(({ key, ...a }) => ({ ...a, host: a.host.trim() }));
     if (endpoints.length) next.endpoints = endpoints;
   }
   const without = { nodes: graph.nodes, edges: graph.edges.filter(e => e.source !== edge.source || e.target !== edge.target) };
-  const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{n.name} · {kinds[n.kind]}</option>)}</>;
+  const label = n => (n.parent ? graph.nodes.find(box => box.id === n.parent)?.name + ' / ' : '') + n.name;
+  const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{label(n)} · {kinds[n.kind]}</option>)}</>;
   return <Modal title={client ? 'Подключение клиента' : 'Маршрутизация'} close={close}>
     <Form className="studio-form" onSave={() => {
       if (conditional && !rows.length) throw new Error('Добавьте условие');
@@ -77,12 +84,17 @@ export function EdgeDialog({ graph, edge, close, update }) {
       update(parseGraph({ ...without, edges: [...without.edges, next] }));
     }}>
       <div className="cols">
-        <label>Источник<select required disabled={!!edge.source} value={from} onChange={e => { source(e.target.value); target(''); }}>{options(graph.nodes.filter(n => !['internet','block'].includes(n.kind)))}</select></label>
+        <label>Источник<select required disabled={!!edge.source} value={from} onChange={e => { source(e.target.value); target(''); }}>{options(graph.nodes.filter(n => !['internet','block','server'].includes(n.kind)))}</select></label>
         <label>Назначение<select required disabled={!!edge.target} value={to} onChange={e => target(e.target.value)}>
-          {options(graph.nodes.filter(n => n.id !== from && canLink(node?.kind, n.kind)))}</select></label>
+          {options(graph.nodes.filter(n => canConnect(node, n)))}</select></label>
       </div>
-      {dns ? <label>Порт подключения · {end.domain}<input type="number" required min="1" max="65535"
-        value={port || ''} onChange={e => setPort(Number(e.target.value))} /></label> : client && <>
+      {proxy && <label>SNI клиента<input value={sni} onChange={e => setSni(e.target.value)} placeholder="vpn.example.org" required /></label>}
+      {needsPort ? <label>Порт подключения · {end.domain || end.name}<input type="number" required min="1" max="65535"
+        value={port || ''} onChange={e => setPort(Number(e.target.value))} /></label> : client && end?.kind === 'server' ? <div className="studio-summary">
+        Одна линия к серверу · порты приложений
+        {graph.nodes.filter(n => n.parent === to).map(n => <p key={n.id}>:{n.port} → {n.name}</p>)}
+        {!graph.nodes.some(n => n.parent === to) && <p>Добавьте сервисы внутрь сервера.</p>}
+      </div> : client && !end?.parent && end && <>
         {addresses.map(item => <ConnectionAddress key={item.key} graph={graph} value={item} open={open}
           change={patch => setAddresses(addresses.map(a => a === item ? { ...a, ...patch } : a))}
           remove={() => setAddresses(addresses.filter(a => a !== item))} />)}
@@ -90,7 +102,7 @@ export function EdgeDialog({ graph, edge, close, update }) {
           { key: crypto.randomUUID(), host: '', port: 443 }])}>＋ Добавить адрес</button>}
         <small>Адрес и порт из подписки необязательны. SNI задаётся на входной ноде.</small>
       </>}
-      {router(node?.kind) && <div className="cols studio-modes">{[false, true].map(value =>
+      {!visual && router(node?.kind) && <div className="cols studio-modes">{[false, true].map(value =>
         <button key={String(value)} type="button" aria-pressed={specific === value} onClick={() => choose(value)}>
           {value ? 'Только выбранный' : 'Весь трафик'}<small>{value ? 'По условиям' : 'Основной маршрут'}</small>
         </button>)}</div>}
@@ -107,7 +119,7 @@ export function EdgeDialog({ graph, edge, close, update }) {
         {rows.length < Object.keys(fields).length && <button type="button" onClick={() => set([...rows, { type: Object.keys(fields).find(k => !rows.some(r => r.type === k)), text: '' }])}>＋ Добавить условие</button>}
         <p>Значения внутри поля и списки GeoSite и доменов объединяются по «ИЛИ». Разные поля Xray должны совпасть вместе.</p>
       </>}
-      {node && end && <div className="studio-summary">{node.name} → {end.name}<p>{conditional ? summary(next) : 'Без условий'}</p></div>}
+      {node && end && <div className="studio-summary">{node.name} → {end.name}<p>{visual ? 'Только на схеме · конфигурация не изменится' : conditional ? summary(next) : 'Без условий'}</p></div>}
       <div className="row actions">
         {edit && <button type="button" className="danger" onClick={() => update(without)}>Удалить связь</button>}
         <button type="button" onClick={close}>Отмена</button><button className="primary">{edit ? 'Готово' : 'Создать связь'}</button>
@@ -118,11 +130,14 @@ export function EdgeDialog({ graph, edge, close, update }) {
 }
 
 export function ListDialog({ graph, close, open }) {
-  const name = id => graph.nodes.find(n => n.id === id).name;
+  const name = id => {
+    const n = graph.nodes.find(n => n.id === id);
+    return n.parent ? graph.nodes.find(b => b.id === n.parent).name + ' / ' + n.name : n.name;
+  };
   return <Modal title="Блоки и связи" close={close}>
     <div className="studio-list">
       {graph.nodes.map(n => <button key={n.id} onClick={() => open({ block: n })}>
-        <Icon name={n.kind} />{n.name}
+        <Icon name={n.kind} />{name(n.id)}
       </button>)}
       <h2>Маршруты</h2>
       {graph.edges.map(e => <button key={e.source + ':' + e.target} onClick={() => open({ edge: e })}>

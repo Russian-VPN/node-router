@@ -1,5 +1,8 @@
 const shapes = {
-  dns: 'M3 3h18v7H3z M3 14h18v7H3z M6 6.5h1 M6 17.5h1 M13 6.5h5 M13 17.5h5',
+  dns: 'M12 3a3 3 0 1 0 .01 0 M5 15a3 3 0 1 0 .01 0 M19 15a3 3 0 1 0 .01 0 M12 9v3H5v3m14 0v-3h-7',
+  server: 'M3 3h18v7H3z M3 14h18v7H3z M6 6h2 M6 17h2 M16 6h2 M16 17h2',
+  web: 'M2 4h20v16H2z M2 9h20 M5 6.5h1 M9 6.5h1 M9 12l-3 3 3 3 M15 12l3 3-3 3',
+  panel: 'M3 3h7v18H3z M14 3h7v7h-7z M14 14h7v7h-7z',
   gateway: 'M3 4h18v13H3z M12 17v4 M7 21h10',
   internet: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M3 12h18 M12 3q-7 9 0 18 7-9 0-18',
   entry: 'M13 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-6 M4 12h12m-5-5 5 5-5 5',

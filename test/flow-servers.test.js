@@ -1,0 +1,118 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
+import { link } from '../web/flow-data.js';
+import { arrangeServers, groupAssigned, makeRoom, removeServer } from '../web/flow-servers.js';
+import { blockTabs } from '../web/flow-block.js';
+
+const servers = [{ id: 'a', host: '192.0.2.10' }, { id: 'b', host: '192.0.2.20' }];
+function example() {
+  const graph = emptyGraph();
+  const add = (kind, id, props) => graph.nodes.push({ ...newBlock(kind, id, 0, 0), ...props });
+  add('server', 'one', { serverId:'a' });
+  add('server', 'two', { serverId:'b' });
+  add('web', 'web', { parent:'one' });
+  add('panel', 'panel', { parent:'one' });
+  add('haproxy', 'ha', { parent:'one', port:443 });
+  add('dns', 'dns', { domain:'node.example.org' });
+  add('entry', 'xray', { parent:'two', port:9000, servers:['a'] });
+  graph.edges.push(link('gateway','one'), { ...link('ha','dns'), sni:'vpn.example.org', port:9000 },
+    link('dns','two'), link('xray','internet'));
+  return parseGraph(graph);
+}
+
+test('VPS owns Xray binding and domain routing preserves independent SNI', () => {
+  const graph = example();
+  assert.deepEqual(graph.nodes.find(n => n.id === 'xray').servers, ['b']);
+  assert.ok(!blockTabs('entry', 'two').includes('servers'));
+  const plan = planRouting(graph, servers);
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:'node.example.org', port:9000 }]);
+  assert.equal(plan.profiles[0].host, servers[1].host);
+  assert.equal(plan.profiles[0].routing.rules[0].outboundTag, 'direct');
+});
+
+test('internal lines cannot publish HAProxy or Xray changes', () => {
+  const graph = example();
+  graph.nodes.push({ ...newBlock('entry','local',0,0), parent:'one', port:8443 });
+  const before = planRouting(parseGraph(graph), servers);
+  graph.edges.push(link('ha','local'), link('ha','web'), link('web','panel'), link('local','panel'));
+  const edited = parseGraph(graph);
+  assert.deepEqual(planRouting(edited,servers), before);
+  edited.nodes.find(n => n.id === 'one').collapsed = true;
+  assert.deepEqual(planRouting(parseGraph(edited), servers), before);
+});
+
+test('bad ownership, unbound servers and ambiguous ports are detected', () => {
+  const graph = example();
+  const web = graph.nodes.find(n => n.id === 'web');
+  web.parent = 'ha';
+  assert.throws(() => parseGraph(graph), /родительский/);
+  web.parent = 'two';
+  web.port = 9000;
+  const conflict = planRouting(parseGraph(graph), servers);
+  assert.ok(conflict.issues.some(i => /9000/.test(i.message)));
+  assert.deepEqual(conflict.additions, []);
+  assert.ok(planRouting(graph, []).issues.some(i => /реестре/.test(i.message)));
+});
+
+test('layout, expansion and deletion preserve independent nodes and remove dangling edges', () => {
+  const graph = example();
+  const arranged = arrangeServers(graph);
+  assert.ok(arranged.nodes.find(n => n.id === 'two').x > arranged.nodes.find(n => n.id === 'one').x);
+  const spaced = makeRoom(graph,'one');
+  assert.ok(spaced.nodes.find(n => n.id === 'two').y > 350);
+  const removed = removeServer(graph,'two');
+  assert.ok(!removed.nodes.some(n => n.id === 'xray'));
+  assert.ok(!removed.edges.some(e => e.source === 'xray' || e.target === 'two'));
+  assert.ok(planRouting(removed, servers).issues.some(i => /назначения/.test(i.message)));
+});
+
+test('grouping only uses uniquely assigned servers and leaves the original draft untouched', () => {
+  const original = emptyGraph();
+  const ha = { ...newBlock('haproxy','ha',100,0), address:servers[0].host };
+  const entry = { ...newBlock('entry','xray',400,0), servers:['b'], port:9000, sni:'vpn.example.org' };
+  original.nodes.push(ha, entry);
+  original.edges.push(link('gateway','ha'),link('ha','xray'),link('xray','internet'));
+  const snapshot = structuredClone(original);
+  const next = groupAssigned(original, servers);
+  assert.deepEqual(original, snapshot);
+  assert.equal(next.nodes.filter(n => n.kind === 'server').length, 2);
+  assert.deepEqual(planRouting(next,servers),planRouting(original,servers));
+  assert.throws(() => groupAssigned(original, []), /привязок/);
+});
+
+test('DNS changes never rewrite the SNI or authorize a missing or local destination', () => {
+  const graph = example();
+  const dns = graph.nodes.find(n => n.id === 'dns');
+  dns.domain = 'other.example.org';
+  const plan = planRouting(parseGraph(graph), servers);
+  assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:dns.domain, port:9000 }]);
+  graph.edges.find(e => e.source === 'dns').target = 'one';
+  graph.nodes.push({ ...newBlock('entry','local',0,0), parent:'one', port:9000 });
+  const loop = planRouting(parseGraph(graph), servers);
+  assert.deepEqual(loop.additions, []);
+  assert.ok(loop.issues.some(i => i.id === 'ha'));
+});
+
+test('internal connections cannot carry conditional rules or bypass ownership checks', () => {
+  const graph = example();
+  graph.nodes.push({ ...newBlock('transit','other',0,0), parent:'two', port:9443 });
+  graph.edges.push({ ...link('xray','other'), priority:1, conditions:[{ type:'port', values:['80'] }] });
+  assert.throws(() => parseGraph(graph), /Приоритет/);
+  graph.edges.pop();
+  graph.edges.push({ ...link('xray','other'), endpoints: [] });
+  assert.throws(() => parseGraph(graph), /от клиента/);
+  graph.edges.pop();
+  graph.edges.push(link('gateway','xray'));
+  assert.throws(() => parseGraph(graph), /направлении/);
+});
+
+test('port forwarding cannot conceal a cycle across two server boundaries', () => {
+  const graph = example();
+  for (const parent of ['one','two']) graph.nodes.push({
+    ...newBlock('transit', 't-' + parent, 0, 0), port:1080, parent,
+  });
+  graph.edges.push({ ...link('t-one','two'), port:1080 },{ ...link('t-two','one'), port:1080 });
+  assert.ok(planRouting(parseGraph(graph), servers).issues.some(i => /цикл/.test(i.message)));
+});

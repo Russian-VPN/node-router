@@ -1,0 +1,15 @@
+.vps-box { width:100%; height:100%; position:relative; border:1px solid #50718f; border-radius:18px; background:#142336eb; color:#e6edff }
+.selected .vps-box { border-color:#9ec8ef }
+.vps-head { display:flex; gap:10px; align-items:center; padding:13px 16px; cursor:grab; height:70px }
+.vps-head .icon { color:#91c7ff; width:25px; height:25px }
+.studio .vps-head button { display:grid; gap:4px; text-align:left; background:none; border:none; min-width:0; padding:0; cursor:grab }
+.vps-head small,.vps-head strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.vps-head small { color:#9bb6ce }
+.studio .vps-head .vps-toggle { margin-left:auto; flex:none; place-content:center; background:#253d54; width:34px; cursor:pointer; font-size:18px }
+.studio .vps-add { position:absolute; bottom:10px; left:15px; width:calc(100% - 30px); background:#192e43; color:#b9d6f2; border:1px dashed #425f7b }
+.vps-box .react-flow__handle { z-index:3; width:16px; height:16px; background:#91c7ff; border:3px solid #142336 }
+.vps-port { position:absolute; left:20px; width:82px; border-top:1px dashed #698aa6; pointer-events:none }
+.vps-port span { position:absolute; top:-11px; left:10px; background:#142336; padding:3px 5px; font:12px monospace }
+.vps-bus { pointer-events:none; position:absolute; top:113px; left:19px; border-left:1px solid #698aa6 }
+.vps-bus::before { content:""; position:absolute; right:0; top:50%; width:20px; border-top:1px solid #698aa6 }
+.studio .react-flow__node-server { border:none; padding:0; background:none }

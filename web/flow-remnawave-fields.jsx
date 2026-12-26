@@ -30,7 +30,7 @@ export function HostFields({ panel, hosts, block, graph, change, open, selection
       <div className="rw-block-row">
         <small>{host.address}:{host.port}{host.sni && ' · SNI ' + host.sni}{host.isDisabled && ' · отключён'}</small>
         {external && <button type="button" onClick={() => change({ host: host.address, port: host.port })}>Взять адрес и порт</button>}
-        {'sni' in block && host.sni && <button type="button" onClick={() => change({ sni: host.sni })}>Взять SNI</button>}
+        {!block.parent && 'sni' in block && host.sni && <button type="button" onClick={() => change({ sni: host.sni })}>Взять SNI</button>}
       </div>
       {!block.servers && profile && <ProfileActions panel={panel} profile={profile} open={open} />}
     </>}
@@ -93,6 +93,7 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
       </div>)}
     </>;
   }
+  if (!bound.length && block.parent) return <small>Нет однозначной привязки к ноде Remnawave. Проверьте сервер и раздел «Основное».</small>;
   if (!bound.length) return <button type="button" onClick={() => go('servers')}>Выбрать ноду Remnawave</button>;
   if (tab === 'mode') return bound.map(({ node, profile, inbounds }) => <div className="rw-block" key={node.uuid}>
     <strong>{node.name}</strong>

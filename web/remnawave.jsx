@@ -256,10 +256,10 @@ export function FlowPanelProvider({ children, demo }) {
   return <FlowPanel.Provider value={demo ? {} : state}>{children}</FlowPanel.Provider>;
 }
 
-export function RemoteStatus({ address, tag }) {
+export function RemoteStatus({ address, tag, remnaId }) {
   const { panel, error } = useFlowPanel();
   if (!panel?.nodes || !address || panel.error || error) return null;
-  const { node, profile, active } = binding(panel, address, tag);
+  const { node, profile, active } = binding(panel, address, tag, remnaId);
   if (!node) return null;
   const label = profile?.name || 'Без профиля';
   const state = node.disabled ? 'Отключена' : !node.connected ? 'Офлайн' : !active ? 'Вход неактивен' : 'Онлайн';
@@ -273,7 +273,7 @@ export function FlowProfile({ panel, plan, route, revision, accept }) {
   const [modal, open] = useState(null);
   const [message, report] = useState('');
   const tag = route.routing.rules[0].inboundTag[0];
-  const { node, profile, active } = binding(panel, route.host, tag);
+  const { node, profile, active } = binding(panel, route.host, tag, route.remnaId);
   const candidates = panel.profiles.filter(p => p.inbounds.some(i => i.tag === tag));
   const bound = active ? profile : null;
   const chosen = selection ? candidates.find(p => p.uuid === selection) : bound;

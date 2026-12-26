@@ -4,8 +4,8 @@ export function matches(node, host) {
   return [node.address, ...node.ips, ...(node.aliases || [])].some(value => value.toLowerCase() === host?.toLowerCase());
 }
 
-export function binding(panel, host, tag) {
-  const found = panel.nodes.filter(n => matches(n, host));
+export function binding(panel, host, tag, remnaId) {
+  const found = panel.nodes.filter(n => matches(n, host) && (!remnaId || n.uuid === remnaId));
   if (found.length !== 1) return {};
   const node = found[0];
   const profile = panel.profiles.find(p => p.uuid === node.profileId);
@@ -16,7 +16,7 @@ export function binding(panel, host, tag) {
 
 export function blockBindings(panel, block, servers) {
   const addresses = block.backend ? [block.backend] : (block.servers || []).map(id => servers.find(s => s.id === id)?.host);
-  return addresses.map(host => binding(panel, host, block.inbound));
+  return addresses.map(host => binding(panel, host, block.inbound, block.remnaId));
 }
 
 export function hostsFor(panel, profile, inbound) {
