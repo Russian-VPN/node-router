@@ -1,4 +1,3 @@
-import { fieldHelp, blockHelp } from './flow-help.js';
 import { useEffect, useId, useState } from 'react';
 import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
 import { Action, Modal, api, useDialogs } from './ui.jsx';
@@ -14,11 +13,11 @@ const hints = {
   servers: 'Выберите физические серверы, на которых будет работать этот участок Flow.',
   general: 'Укажите название и параметры блока на схеме.',
   mode: 'Используйте параметры активного входа или задайте тег и порт вручную.',
-  connection: 'Укажите, куда приходит трафик. Для ноды выберите активный вход из профиля Remnawave.',
+  connection: 'Проверьте адрес, порт и параметры подключения.',
   protection: 'Укажите имя для маршрутизации HAProxy и сверьте настройки защиты входа Xray.',
   sniffing: 'Xray может определить домен из трафика и использовать его в правилах маршрутизации.',
   traffic: 'Условные маршруты проверяются по убыванию приоритета. Основной маршрут идёт последним.',
-  fallbacks: 'Куда Xray отправит соединение, если не распознает протокол. Например, обычный запрос браузера можно передать веб-серверу.',
+  fallbacks: 'Запасные маршруты входа Xray определяют, куда направлять соединения, которые не прошли обработку протоколом.',
   network: 'Сверьте адреса серверов и сетевые параметры входа Xray.',
   hosts: 'Проверьте публичные адреса, порты и хосты в Remnawave.',
   preview: '«Готово» сохранит блок в черновике. Публикация правил и изменения в Remnawave подтверждаются отдельно.',
@@ -48,7 +47,7 @@ function Tabs({ tabs, tab, go, issues, id }) {
   return <div className="fb-tabs" role="tablist" aria-label="Настройки блока" aria-orientation={narrow ? 'horizontal' : 'vertical'}>
     {tabs.map((key, i) => {
       const errors = issues.filter(item => item.tab === key);
-      return <button type="button" key={key} id={id + key} role="tab" data-help={hints[key]} aria-controls={id + '-body'}
+      return <button type="button" key={key} id={id + key} role="tab" aria-controls={id + '-body'}
         aria-selected={tab === key} tabIndex={tab === key ? 0 : -1}
         onKeyDown={e => navigate(e, i)} onClick={() => go(key)}>
         {sections[key]}{!!errors.length && <span aria-hidden="true" className={errors.some(e => e.blocking) ? 'bad' : 'fb-warn'}>{errors.length}</span>}
@@ -98,10 +97,6 @@ function ServerPicker({ block, panel, servers, graph, change, input, query, sear
         const active = server ? block.servers.includes(server.id) : block.backend === node.address;
         const shared = graph.nodes.filter(n => n.id !== block.id && (server ? n.servers?.includes(server.id) : n.backend === node.address));
         return <button type="button" key={server ? 'ssh-' + server.id : node.uuid} aria-pressed={!!active}
-          data-help={active ? 'Нажмите, чтобы отвязать сервер от блока. Сервер останется в списке.'
-            : !server ? 'Выбрать эту ноду без SSH. Она заменит текущий выбор.'
-            : entry ? 'Можно выбрать несколько серверов. Для всех будут действовать одинаковые настройки входа и маршруты.'
-            : 'Выберите один сервер для транзита. Он заменит предыдущий выбор.'}
           onClick={() => toggle(server, node)}>
           <strong>{node?.name || server?.name || server?.host}</strong>
           <small>{server?.host || node.address}{server?.readOnly && ' · только чтение'}</small>
@@ -173,7 +168,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const refs = ready ? blockBindings(ready, node, servers) : [];
   const active = refs.length === 1 && refs[0].inbounds?.length === 1 ? refs[0].inbounds[0] : null;
   const direct = graph.edges.some(e => e.source === node.id && e.target === 'internet');
-  const input = (key, label, placeholder) => <label data-help={fieldHelp[key]}>{label}
+  const input = (key, label, placeholder) => <label>{label}
     <input value={node[key] ?? ''} maxLength={key === 'name' ? 64 : 253}
       placeholder={placeholder} onChange={e => change({ [key]: e.target.value })} /></label>;
   const settings = ready
@@ -194,7 +189,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             : <small className={error || panel.error ? 'bad' : ''}>{error || panel.error ||
               (node.servers ? 'Параметры блока сохраняются в черновике. Изменения профиля требуют подтверждения.' : 'Синхронизация сохраняет ваши правки на схеме.')}</small>}
         </div>
-        <Action data-help="Загрузить свежие данные из Remnawave. Правки в черновике сохранятся." onClick={async () => { accept(await api('/remnawave/panel/sync', 'POST', { id: panel.id })); report('Данные обновлены.'); }}>Обновить</Action>
+        <Action onClick={async () => { accept(await api('/remnawave/panel/sync', 'POST', { id: panel.id })); report('Данные обновлены.'); }}>Обновить</Action>
       </div>}
       <div className="fb-work">
         <Tabs {...{ tab, tabs, go, issues, id }} />
@@ -203,7 +198,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
             <div className="cols">
-              <label data-help={blockHelp[node.kind]}>Сегмент<input readOnly value={kinds[node.kind]} /></label>
+              <label>Сегмент<input readOnly value={kinds[node.kind]} /></label>
               {input('name', 'Название')}
             </div>
             {node.servers && <ServerPicker {...{ graph, servers, change, input, query, search }} block={node} panel={ready} />}
@@ -230,7 +225,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             {node.servers && settings}
             <div className="cols">
               {'host' in node ? input('host', 'Публичный адрес', 'edge.example.org') : input('inbound', 'Тег входа Xray · inboundTag')}
-              <label data-help={node.servers ? fieldHelp.port : 'Внешний порт, который указан в настройках клиента. Для HTTPS обычно используют 443.'}>Порт<input type="number" value={node.port || ''} min="1" max="65535" onChange={e => change({ port: Number(e.target.value) })} /></label>
+              <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" onChange={e => change({ port: Number(e.target.value) })} /></label>
             </div>
             {'host' in node && <p>Внешний вход настраивается у провайдера. Выбрать публичный адрес из панели можно в разделе «Хосты».</p>}
           </>}
@@ -269,7 +264,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           if (await ask('Убрать блок и все его связи со схемы? Сервер останется в реестре.')) update(removeBlock(graph, node.id));
         }}>Удалить</Action>}
         <button type="button" onClick={close}>Отмена</button>
-        <button type="button" className="primary" data-help={hints.preview} disabled={!result.next} onClick={() => update(result.next)}>Готово</button>
+        <button type="button" className="primary" disabled={!result.next} onClick={() => update(result.next)}>Готово</button>
       </div>
     </div>
     <RemoteEditor modal={remote} close={() => open(null)} saved={value => {

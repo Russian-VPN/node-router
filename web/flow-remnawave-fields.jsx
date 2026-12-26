@@ -57,8 +57,8 @@ function InboundSettings({ panel, profile, inbound, tab, open }) {
   const label = { protection: 'streamSettings', sniffing: 'sniffing', fallbacks: 'fallbacks', network: 'sockopt' }[tab];
   return <div className="rw-block">
     <div className="rw-block-row"><div><small>Профиль Xray · {profile.name}</small><strong>{inbound.tag} · {label}</strong></div>
-      <Action data-help="Посмотреть текущие параметры входа из Remnawave без изменений." onClick={() => load(false)}>{details ? 'Обновить данные' : 'Показать настройки'}</Action>
-      <Action data-help="Открыть этот раздел профиля Xray. После подтверждения изменения затронут все ноды с этим профилем." onClick={() => load(true)}>Изменить JSON</Action>
+      <Action onClick={() => load(false)}>{details ? 'Обновить данные' : 'Показать настройки'}</Action>
+      <Action onClick={() => load(true)}>Изменить JSON</Action>
     </div>
     {details?.map(([key, value], i) => <div className="fb-pair" key={i}><small>{key}</small><span>{String(value ?? 'Не задано')}</span></div>)}
     <small>Изменения профиля затронут все назначенные ему ноды. Потребуется подтверждение.</small>
@@ -106,7 +106,7 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
     return <div className="rw-block" key={node.uuid}>
       <strong>{node.name}</strong>
       {!!inbounds.length && <div className="rw-block-row">
-        <label data-help="Выберите активный вход ноды. Его тег и порт будут скопированы в черновик блока.">Вход из Remnawave<select value={inbound?.uuid || ''} onChange={e => apply(inbounds.find(i => i.uuid === e.target.value))}>
+        <label>Вход из Remnawave<select value={inbound?.uuid || ''} onChange={e => apply(inbounds.find(i => i.uuid === e.target.value))}>
           <option disabled value="">Выберите активный вход</option>
           {inbounds.map(i => <option key={i.uuid} value={i.uuid}>{i.tag} · {i.type} {i.network} {i.port}</option>)}
         </select></label>

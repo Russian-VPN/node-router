@@ -1,4 +1,4 @@
-import { blockHelp, useFlowHelp } from './flow-help.js';
+import { blockHelp, usePaletteHelp } from './flow-help.js';
 import { useEffect, useRef, useState } from 'react';
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -23,7 +23,7 @@ function StudioNode({ data }) {
   const { node, note, edit } = data;
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
-    <button type="button" data-help={kinds[node.kind] + ' · ' + note + '\n' + blockHelp[node.kind] + '\nНажмите, чтобы открыть настройки.'} onClick={edit}>
+    <button type="button" onClick={edit}>
       <i><Icon name={node.kind} /></i><span><strong>{node.name}</strong><small>{note}</small>
         {data.address && <RemoteStatus address={data.address} tag={node.inbound} />}</span>
     </button>
@@ -33,6 +33,7 @@ function StudioNode({ data }) {
 const nodeTypes = { studio: StudioNode };
 
 function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
+  const palette = usePaletteHelp();
   const instance = useRef(null);
   const canvas = useRef(null);
   useEffect(() => {
@@ -110,7 +111,7 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
     }
   }
   return <div className="studio-work">
-    <div className="studio-palette">
+    <div ref={palette} className="studio-palette">
       <h2>Палитра</h2><p>Нажмите или перетащите</p>
       {Object.keys(kinds).filter(kind => !fixed(kind)).map(kind =>
         <button key={kind} data-help={blockHelp[kind]} draggable onDragStart={e => { e.dataTransfer.setData(mime, kind); e.dataTransfer.effectAllowed = 'copy'; }}
@@ -150,7 +151,6 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
 }
 
 function Editor({ initial, onPending }) {
-  const helpRoot = useFlowHelp();
   const { ask } = useDialogs();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial.graph);
@@ -207,7 +207,7 @@ function Editor({ initial, onPending }) {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   const edit = id => open({ block: graph.nodes.find(n => n.id === id) });
-  return <FlowPanelProvider demo={!!example}><section ref={helpRoot} className={'studio' + (full ? ' studio-full' : '')}>
+  return <FlowPanelProvider demo={!!example}><section className={'studio' + (full ? ' studio-full' : '')}>
     <div className="studio-head">
       <div><h1>Flow Studio</h1><p>Блоки {graph.nodes.length} · Связи {graph.edges.length}</p></div>
       <div className="studio-actions">
