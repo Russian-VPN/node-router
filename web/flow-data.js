@@ -89,8 +89,7 @@ export function mergeProfile(profile, routing) {
 
 // Update legacy defaults on load without rewriting the saved diagram.
 export function withCurrentNames(graph) {
-  const legacy = { gateway: 'Balanced Gateway', ingress: 'Внешний вход' };
-  const nodes = graph.nodes.map(node => node.name === legacy[node.kind]
-    ? { ...node, name: kinds[node.kind] } : node);
+  const nodes = graph.nodes.map(node => node.kind === 'gateway' && node.name === 'Balanced Gateway'
+    ? { ...node, name: kinds.gateway } : node);
   return { ...graph, nodes };
 }

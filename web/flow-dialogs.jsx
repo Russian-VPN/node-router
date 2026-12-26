@@ -1,4 +1,5 @@
-import { FlowProfile, useFlowPanel } from './remnawave.jsx';
+import { HostFields } from './flow-remnawave-fields.jsx';
+import { RemoteEditor, FlowProfile, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
 import { canLink, fields, kinds, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
@@ -23,7 +24,29 @@ function CategoryPicker({ selected, change }) {
 }
 
 const summary = edge => edge.conditions.map(c => fields[c.type] + ' · ' + c.values.join(', ')).join(' + ');
+function ConnectionAddress({ graph, value, change, remove, open }) {
+  const { panel } = useFlowPanel();
+  const [selection, select] = useState('');
+  return <div className="rw-block">
+    <div className="rw-block-row"><strong>Адрес подключения</strong>
+      <button type="button" onClick={remove}>Убрать адрес</button>
+    </div>
+    <div className="cols">
+      <label>Домен или IPv4<input value={value.host} placeholder="vpn.example.org" maxLength={253}
+        onChange={e => change({ host: e.target.value })} /></label>
+      <label>Порт<input type="number" min="1" max="65535" required={!!value.host.trim()}
+        value={value.port || ''} onChange={e => change({ port: Number(e.target.value) })} /></label>
+    </div>
+    {panel?.connected && panel.hosts && <HostFields {...{ graph, panel, open, selection, select, change }}
+      block={value} hosts={panel.hosts} />}
+  </div>;
+}
+
 export function EdgeDialog({ graph, edge, close, update }) {
+  const { accept } = useFlowPanel();
+  const [remote, open] = useState(null);
+  const [addresses, setAddresses] = useState(() => (edge.endpoints?.length ? edge.endpoints : [{ host: '', port: 443 }])
+    .map((item, key) => ({ ...item, key })));
   const [from, source] = useState(edge.source);
   const [to, target] = useState(edge.target);
   const edit = graph.edges.some(e => e.source === edge.source && e.target === edge.target);
@@ -36,9 +59,14 @@ export function EdgeDialog({ graph, edge, close, update }) {
   const conditional = router(node?.kind) && specific;
   const conditions = conditional ? rows.map(r => ({ type: r.type, values: r.text.trim().split(/[,\s]+/).filter(Boolean) })) : [];
   const next = { source: from, target: to, priority: conditional ? priority : 0, conditions };
+  const client = node?.kind === 'gateway';
+  if (client) {
+    const endpoints = addresses.filter(a => a.host.trim()).map(({ key, ...a }) => ({ ...a, host: a.host.trim() }));
+    if (endpoints.length) next.endpoints = endpoints;
+  }
   const without = { nodes: graph.nodes, edges: graph.edges.filter(e => e.source !== edge.source || e.target !== edge.target) };
   const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{n.name} · {kinds[n.kind]}</option>)}</>;
-  return <Modal title="Маршрутизация" close={close}>
+  return <Modal title={client ? 'Подключение клиента' : 'Маршрутизация'} close={close}>
     <Form className="studio-form" onSave={() => {
       if (conditional && !rows.length) throw new Error('Добавьте условие');
       if (!edit && graph.edges.some(e => e.source === from && e.target === to)) throw new Error('Такая связь уже существует');
@@ -49,6 +77,14 @@ export function EdgeDialog({ graph, edge, close, update }) {
         <label>Назначение<select required disabled={!!edge.target} value={to} onChange={e => target(e.target.value)}>
           {options(graph.nodes.filter(n => n.id !== from && canLink(node?.kind, n.kind)))}</select></label>
       </div>
+      {client && <>
+        {addresses.map(item => <ConnectionAddress key={item.key} graph={graph} value={item} open={open}
+          change={patch => setAddresses(addresses.map(a => a === item ? { ...a, ...patch } : a))}
+          remove={() => setAddresses(addresses.filter(a => a !== item))} />)}
+        {addresses.length < 80 && <button type="button" onClick={() => setAddresses([...addresses,
+          { key: crypto.randomUUID(), host: '', port: 443 }])}>＋ Добавить адрес</button>}
+        <small>Адрес и порт из подписки необязательны. SNI задаётся на входной ноде.</small>
+      </>}
       {router(node?.kind) && <div className="cols studio-modes">{[false, true].map(value =>
         <button key={String(value)} type="button" aria-pressed={specific === value} onClick={() => choose(value)}>
           {value ? 'Только выбранный' : 'Весь трафик'}<small>{value ? 'По условиям' : 'Основной маршрут'}</small>
@@ -72,6 +108,7 @@ export function EdgeDialog({ graph, edge, close, update }) {
         <button type="button" onClick={close}>Отмена</button><button className="primary">{edit ? 'Готово' : 'Создать связь'}</button>
       </div>
     </Form>
+    <RemoteEditor modal={remote} close={() => open(null)} saved={value => { accept(value); open(null); }} />
   </Modal>;
 }
 
@@ -84,7 +121,7 @@ export function ListDialog({ graph, close, open }) {
       </button>)}
       <h2>Маршруты</h2>
       {graph.edges.map(e => <button key={e.source + ':' + e.target} onClick={() => open({ edge: e })}>
-        {name(e.source)} → {name(e.target)}{e.priority ? ' · #' + e.priority : ''}
+        {name(e.source)} → {name(e.target)}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
       </button>)}
       <button className="primary" onClick={() => open({ edge: link('', '') })}>Добавить связь</button>
     </div>
@@ -127,7 +164,7 @@ export function PlanDialog({ plan, revision, demo, close, edit }) {
         item.id ? <button key={i} onClick={() => edit(item.id)}>{item.message} ↗</button> : <p className="bad" key={i}>{item.message}</p>)}</> :
         <>
           <div className="studio-summary"><Icon name="check" /> Схема проверена<p>Доступность серверов и содержимое профилей не проверялись.</p></div>
-          {endpoints.map((n, i) => <p key={i}>{n.name} · {n.host}:{n.port} · внешний вход</p>)}
+          {endpoints.map((n, i) => <p key={i}>{n.name} · {n.host}:{n.port} · адрес подключения</p>)}
           <h2>Правила Xray</h2>
           <p>Проверьте теги входов и выходов, базы GeoSite и GeoIP. Транзит и WARP должны быть настроены заранее.</p>
           {!demo && (error || panel?.error) && <p className="bad">{error || panel.error}</p>}

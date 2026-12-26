@@ -255,18 +255,30 @@ test('existing server bindings survive a draft save without copying SSH credenti
 test('client connects through a subscription address to HAProxy with separate SNI', async () => {
   const api = fixture();
   const graph = viaProxy();
-  graph.nodes.push({ ...newBlock('ingress', 'public', 50, 0), host: 'public.example.org' });
-  graph.edges.find(e => e.target === 'edge').source = 'public';
-  graph.edges.push(link('gateway', 'public'));
+  const endpoints = [{ host: 'public.example.org', port: 443 }, { host: '192.0.2.1', port: 8443 }];
+  graph.edges.find(e => e.target === 'edge').endpoints = endpoints;
   await api.put(graph);
   const plan = await api.preview();
   assert.deepEqual(plan.issues, []);
   assert.equal(plan.endpoints[0].host, 'public.example.org');
   assert.equal(plan.changes[0].next.sni, 'vpn.example.com');
   const saved = (await api.get()).graph;
+  assert.deepEqual(saved.edges.find(e => e.target === 'edge').endpoints, endpoints);
   const client = saved.nodes.find(n => n.kind === 'gateway');
   client.name = 'Balanced Gateway';
   assert.equal(withCurrentNames(saved).nodes.find(n => n.kind === 'gateway').name, 'Клиент');
   client.name = 'Телефон';
   assert.equal(withCurrentNames(saved).nodes.find(n => n.kind === 'gateway').name, 'Телефон');
+});
+
+test('only client links accept valid subscription addresses', () => {
+  const graph = viaProxy();
+  const edge = graph.edges.find(e => e.target === 'edge');
+  edge.endpoints = [{ host: 'https://bad.example.org', port: 443 }];
+  assert.throws(() => parseGraph(graph), /домен/);
+  edge.endpoints = [{ host: 'valid.example.org', port: 65536 }];
+  assert.throws(() => parseGraph(graph), /порт/);
+  delete edge.endpoints;
+  graph.edges.find(e => e.source === 'edge').endpoints = [{ host: 'valid.example.org', port: 443 }];
+  assert.throws(() => parseGraph(graph), /клиента/);
 });

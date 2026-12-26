@@ -1,14 +1,14 @@
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
 export const kinds = {
   gateway: 'Клиент', internet: 'Интернет',
-  entry: 'Входная нода', transit: 'Транзитная нода', ingress: 'Адрес подключения',
+  entry: 'Входная нода', transit: 'Транзитная нода',
   haproxy: 'HAProxy', external: 'Внешний транзит', warp: 'WARP-выход',
   proxy: 'Внешний прокси', cdn: 'CDN', block: 'Блокировка', openflux: 'OpenFlux',
 };
 export const fixed = kind => ['gateway', 'internet'].includes(kind);
 export const router = kind => ['entry', 'transit'].includes(kind);
 export const exit = kind => ['warp', 'proxy', 'external', 'openflux'].includes(kind);
-export const front = kind => ['haproxy', 'ingress', 'cdn'].includes(kind);
+export const front = kind => ['haproxy', 'cdn'].includes(kind);
 export const fields = {
   geosite: 'GeoSite', geoip: 'GeoIP', domain: 'Домен', port: 'Порт', network: 'Сеть',
 };
@@ -18,7 +18,7 @@ export function newBlock(kind, id, x, y) {
   const node = { id, kind, name: kinds[kind], x, y };
   if (router(kind)) Object.assign(node, { servers: [], port: 443, inbound: kind + '-in', sni: '' });
   if (kind === 'haproxy') node.address = '';
-  if (kind === 'ingress' || kind === 'cdn') Object.assign(node, { host: '', port: 443 });
+  if (kind === 'cdn') Object.assign(node, { host: '', port: 443 });
   if (kind === 'transit' || kind === 'block' || exit(kind) || kind === 'internet')
     node.tag = kind === 'internet' ? 'direct' : kind;
   return node;
@@ -104,7 +104,6 @@ function parseCondition(row) {
 
 export function canLink(from, to) {
   if (from === 'gateway') return front(to) || to === 'entry';
-  if (from === 'ingress' && to === 'haproxy') return true;
   if (front(from)) return to === 'entry';
   if (router(from)) return to === 'transit' || exit(to) || to === 'internet' || to === 'block';
   return exit(from) && to === 'internet';
@@ -132,7 +131,17 @@ export function parseGraph(graph) {
     } else check(priority === 0, 'Для условной связи задайте хотя бы одно условие');
     const rows = conditions.map(parseCondition);
     check(new Set(rows.map(row => row.type)).size === rows.length, 'Объедините значения одного типа в одно условие');
-    return { source, target, priority, conditions: rows };
+    const result = { source, target, priority, conditions: rows };
+    if (edge.endpoints !== undefined) {
+      check(from.kind === 'gateway' && Array.isArray(edge.endpoints)
+        && edge.endpoints.length <= 80, 'Адреса доступны только на связях от клиента');
+      result.endpoints = edge.endpoints.map(item => {
+        check(isObject(item) && validHost(item.host), 'Укажите домен или IPv4 без протокола и порта');
+        check(validPort(item.port), 'Укажите порт от 1 до 65535');
+        return { host: item.host.toLowerCase(), port: item.port };
+      });
+    }
+    return result;
   });
   const visited = new Set(), pending = new Set();
   function visit(id) {
@@ -190,6 +199,10 @@ export function planRouting(graph, servers, proxies = []) {
         profiles.push({ id: n.id, name: n.name, server: server.name || server.host, host: server.host,
           port: n.port, sni: n.sni, routing: { rules } });
       }
+    }
+    if (n.kind === 'gateway') for (const edge of out) {
+      for (const endpoint of edge.endpoints || [])
+        endpoints.push({ ...endpoint, name: index.get(edge.target).name });
     }
     if (n.host) endpoints.push({ name: n.name, host: n.host, port: n.port });
     if (n.kind !== 'haproxy' || !out.length) continue;

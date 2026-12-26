@@ -122,7 +122,7 @@ function Traffic({ graph, block }) {
         <small>{block.kind === 'haproxy' ? get(e.target).sni || 'Без SNI' : e.priority ? 'Приоритет ' + e.priority : 'Основной'}</small></div>
       {e.conditions.map(c => <small key={c.type}>{fields[c.type]} · {c.values.join(', ')}</small>)}
     </div>)}
-    <p>{block.kind === 'gateway' ? 'Соедините клиента с адресом подключения, HAProxy, CDN или входной нодой.'
+    <p>{block.kind === 'gateway' ? 'Нажмите на линию от клиента, чтобы указать адрес и порт из подписки.'
       : 'Чтобы изменить условия маршрута, нажмите на линию связи на схеме.'}</p>
   </>;
 }

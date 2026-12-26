@@ -3,7 +3,6 @@ const shapes = {
   internet: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M3 12h18 M12 3q-7 9 0 18 7-9 0-18',
   entry: 'M13 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-6 M4 12h12m-5-5 5 5-5 5',
   transit: 'M3 4h18v6H3z M3 14h18v6H3z M6 7h2 M6 17h2',
-  ingress: 'M12 3a3 3 0 1 0 .01 0 M5 15a3 3 0 1 0 .01 0 M19 15a3 3 0 1 0 .01 0 M12 9v3H5v3m14 0v-3h-7',
   haproxy: 'M12 4v16 M5 20h14 M4 7h16 M5 7l-3 7q3 3 6 0z M19 7l-3 7q3 3 6 0z',
   external: 'M2 12h20 M6 8l-4 4 4 4 M18 8l4 4-4 4 M10 5h4m-4 14h4',
   warp: 'M7 18a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.6 3.6 0 0 1-1 7z',

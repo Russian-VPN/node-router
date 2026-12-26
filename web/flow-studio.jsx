@@ -12,7 +12,7 @@ import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
 const colors = {
-  gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff', ingress: '#60d4db',
+  gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff',
   haproxy: '#799dff', external: '#ff899b', warp: '#c49aff', proxy: '#eb88ca', cdn: '#ffb65e',
   block: '#f28887', openflux: '#61dbcc',
 };
@@ -74,7 +74,9 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
   const edges = graph.edges.map(edge => ({
     id: edge.source + ':' + edge.target, ...edge, animated: true, interactionWidth: 26,
     style: { stroke: edge.priority ? colors.warp : '#8faac9', strokeWidth: 2 },
-    label: edge.priority ? '#' + edge.priority : '', labelStyle: { fill: '#dcc6ff', fontSize: 12 },
+    label: edge.endpoints?.length
+      ? edge.endpoints[0].host + ':' + edge.endpoints[0].port + (edge.endpoints.length > 1 ? ' +' + (edge.endpoints.length - 1) : '')
+      : edge.priority ? '#' + edge.priority : '', labelStyle: { fill: '#dcc6ff', fontSize: 12 },
     labelBgStyle: { fill: '#35274c' }, labelBgBorderRadius: 5,
   }));
   function place(kind, point) {
@@ -102,6 +104,7 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
     if (!canLink(get(source)?.kind, get(target)?.kind) || source === target)
       return notify('Эти блоки нельзя соединить в таком направлении.');
     const edge = link(source, target);
+    if (source === 'gateway') return open({ edge });
     if (router(get(source).kind)) {
       if (graph.edges.some(e => e.source === source && !e.priority)) edge.priority = 100;
       open({ edge });

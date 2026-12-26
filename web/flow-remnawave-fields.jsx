@@ -12,7 +12,7 @@ function ProfileActions({ panel, profile, node, open }) {
   </div>;
 }
 
-function HostFields({ panel, hosts, block, graph, change, open, selection, select }) {
+export function HostFields({ panel, hosts, block, graph, change, open, selection, select }) {
   const external = 'host' in block;
   const host = hosts.find(h => h.uuid === selection) || selectedHost(hosts, block, graph);
   const profile = host && panel.profiles.find(p => p.uuid === host.profileId);

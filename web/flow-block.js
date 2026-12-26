@@ -11,8 +11,8 @@ export const sections = {
 export function blockTabs(kind) {
   return router(kind)
     ? ['servers', 'mode', 'connection', 'protection', 'sniffing', 'traffic', 'fallbacks', 'network']
-    : ['general', ...(['ingress', 'cdn'].includes(kind) ? ['connection'] : []),
-      ...(['haproxy', 'ingress', 'cdn'].includes(kind) ? ['hosts'] : []), 'traffic'];
+    : ['general', ...(kind === 'cdn' ? ['connection'] : []),
+      ...(['haproxy', 'cdn'].includes(kind) ? ['hosts'] : []), 'traffic'];
 }
 
 // Keep one card for a unique match. Never infer an SSH association from a shared address.

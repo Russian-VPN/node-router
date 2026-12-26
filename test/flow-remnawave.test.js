@@ -67,11 +67,9 @@ test('an explicit upstream endpoint distinguishes hosts sharing the same SNI', (
   const graph = emptyGraph();
   graph.nodes.push(entry);
   assert.equal(selectedHost(hosts, entry, graph), null);
-  const parent = { ...newBlock('ingress', 'public', 0, 0), host: other.address };
-  graph.nodes.push(parent);
-  graph.edges.push(link(parent.id, entry.id));
+  const address = { host: other.address, port: other.port };
+  graph.edges.push({ ...link('gateway', entry.id), endpoints: [address] });
   assert.equal(selectedHost(hosts, entry, graph), other);
-  assert.equal(selectedHost(hosts, parent, graph), other);
-  parent.port++;
+  address.port++;
   assert.equal(selectedHost(hosts, entry, graph), null);
 });

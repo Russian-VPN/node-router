@@ -33,6 +33,10 @@ export function selectedHost(hosts, block, graph) {
   // Several public endpoints can share an SNI and an Xray inbound. Only use
   // an upstream address that is explicitly present in the local diagram.
   const parents = graph.nodes.filter(n => n.host && graph.edges.some(e => e.source === n.id && e.target === block.id));
+  const upstream = graph.edges.filter(e => e.target === block.id).map(e => e.source);
+  for (const edge of graph.edges) {
+    if (edge.target === block.id || upstream.includes(edge.target)) parents.push(...(edge.endpoints || []));
+  }
   const exact = matched.filter(h => parents.some(parent => endpoint(h, parent)));
   return exact.length === 1 ? exact[0] : null;
 }
