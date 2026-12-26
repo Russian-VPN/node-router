@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
-import { Action, Modal, api, useDialogs } from './ui.jsx';
+import { Action, Modal, useDialogs } from './ui.jsx';
 import { removeBlock } from './flow-data.js';
 import { Icon } from './flow-icons.jsx';
 import { RemoteEditor, useFlowPanel } from './remnawave.jsx';
@@ -165,18 +165,11 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   </div>;
   return <Modal wide title={title} heading={heading} close={close}>
     <div className="studio-form fb-editor">
-      {panel?.connected && <div className="fb-sync">
-        <div><strong>{refs[0]?.profile && refs.length === 1 ? 'Профиль Xray · ' + refs[0].profile.name : 'Синхронизация с Remnawave'}</strong>
-          {message ? <small role="status" className="good">{message}</small>
-            : <small className={error || panel.error ? 'bad' : ''}>{error || panel.error ||
-              (node.servers ? 'Параметры блока сохраняются в черновике. Изменения профиля требуют подтверждения.' : 'Синхронизация сохраняет ваши правки на схеме.')}</small>}
-        </div>
-        <Action onClick={async () => { accept(await api('/remnawave/panel/sync', 'POST', { id: panel.id })); report('Данные обновлены.'); }}>Обновить</Action>
-      </div>}
       <div className="fb-work">
         <Tabs {...{ tab, tabs, go, issues, id }} />
         <div role="tabpanel" id={id + '-body'} aria-labelledby={id + tab} tabIndex={0} key={tab} className="fb-content">
           <div className="fb-intro"><h3>{sections[tab]}</h3><p>{hints[tab]}</p></div>
+          {message && <small role="status" className="good">{message}</small>}
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
             <div className="cols">

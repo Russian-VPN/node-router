@@ -10,12 +10,7 @@
 .fb-heading .icon { width:24px; height:24px; stroke-width:1.5 }
 .fb-heading p { font-size:13px; margin-top:3px }
 .fb-editor { grid-template-rows:minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr); padding:18px 24px 0; gap:16px }
-.fb-editor:has(> .fb-sync) { grid-template-rows:auto minmax(0,1fr) auto }
-.fb-editor .fb-sync,.fb-pair { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap }
-.fb-editor .fb-sync { border:1px solid var(--line); border-radius:12px; padding:12px 15px; flex-wrap:nowrap; background:#101924 }
-.fb-sync div { min-width:0; overflow-wrap:anywhere }
-.fb-sync small { display:block; margin-top:2px }
-.fb-sync button { color:var(--accent) }
+.fb-pair { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap }
 .fb-work { display:grid; grid-template-columns:218px minmax(0,1fr); min-height:0 }
 .fb-tabs { display:flex; flex-direction:column; overflow:auto; gap:3px; padding:3px 12px 3px 3px; border-right:1px solid var(--line); scrollbar-width:thin }
 .studio .fb-tabs button { color:#b7c4d9; border:0; border-radius:2px 8px 8px 2px; background:none; padding:10px 12px; flex:none; font-weight:500; line-height:1.45; justify-content:space-between; text-align:left; min-height:40px; transform:none; box-shadow:none }
@@ -55,8 +50,6 @@
   .fb-heading p { display:none }
   .fb-heading i { width:32px; height:32px }
   .fb-editor { padding:10px 13px 0; gap:9px }
-  .fb-editor .fb-sync { padding:8px 10px; font-size:12px }
-  .fb-sync small { font-size:11px; line-height:1.35 }
   .fb-work { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
   .fb-tabs { flex-direction:row; border:0; border-bottom:1px solid var(--line); padding:4px 2px 7px }
   .studio .fb-tabs button { font-size:12px; min-height:32px; padding:7px 11px; border-radius:6px }
@@ -66,11 +59,10 @@
 }
 @media(max-width:540px) {
   .fb-cards { grid-template-columns:1fr }
-  .fb-sync strong { display:block; max-height:3.2em; overflow:auto }
 }
 @media(max-height:540px) {
   .studio dialog:has(> .fb-editor) > .dialog-head { padding:7px 14px }
-  .fb-heading p,.fb-sync small { display:none }
+  .fb-heading p { display:none }
   .fb-editor { padding-top:5px; gap:4px }
-  .fb-editor .fb-sync,.fb-editor .fb-footer { padding-block:4px }
+  .fb-editor .fb-footer { padding-block:4px }
 }
