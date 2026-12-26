@@ -158,7 +158,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
     : tab === 'traffic' ? null : <div className="fb-selection"><p>{error || panel?.error ||
       (demo ? 'В примере используются вымышленные серверы. Настройки Xray доступны в рабочей схеме.'
         : panel?.connected ? 'Загрузка данных панели…' : 'Для работы с профилями и хостами подключите API-токен в разделе «Remnawave».')}</p></div>;
-  const title = 'Flow Studio · ' + kinds[node.kind];
+  const title = kinds[node.kind];
   const heading = <div className="fb-heading">
     <i><Icon name={node.kind} /></i>
     <div><h2>{title}</h2><p>{node.servers ? 'Настройте сервер, подключение, защиту и маршруты ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
