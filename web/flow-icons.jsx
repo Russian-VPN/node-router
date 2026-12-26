@@ -1,4 +1,5 @@
 const shapes = {
+  dns: 'M3 3h18v7H3z M3 14h18v7H3z M6 6.5h1 M6 17.5h1 M13 6.5h5 M13 17.5h5',
   gateway: 'M3 4h18v13H3z M12 17v4 M7 21h10',
   internet: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0 M3 12h18 M12 3q-7 9 0 18 7-9 0-18',
   entry: 'M13 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-6 M4 12h12m-5-5 5 5-5 5',

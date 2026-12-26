@@ -1,14 +1,15 @@
+import { dnsName, dnsIp } from './flow-dns.js';
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
 export const kinds = {
   gateway: 'Клиент', internet: 'Интернет',
-  entry: 'Входная нода', transit: 'Транзитная нода',
+  dns: 'DNS', entry: 'Входная нода', transit: 'Транзитная нода',
   haproxy: 'HAProxy', external: 'Внешний транзит', warp: 'WARP-выход',
   proxy: 'Внешний прокси', cdn: 'CDN', block: 'Блокировка', openflux: 'OpenFlux',
 };
 export const fixed = kind => ['gateway', 'internet'].includes(kind);
 export const router = kind => ['entry', 'transit'].includes(kind);
 export const exit = kind => ['warp', 'proxy', 'external', 'openflux'].includes(kind);
-export const front = kind => ['haproxy', 'cdn'].includes(kind);
+export const front = kind => ['dns', 'haproxy', 'cdn'].includes(kind);
 export const fields = {
   geosite: 'GeoSite', geoip: 'GeoIP', domain: 'Домен', port: 'Порт', network: 'Сеть',
 };
@@ -17,6 +18,7 @@ export const byPriority = (a, b) => b.priority - a.priority;
 export function newBlock(kind, id, x, y) {
   const node = { id, kind, name: kinds[kind], x, y };
   if (router(kind)) Object.assign(node, { servers: [], port: 443, inbound: kind + '-in', sni: '' });
+  if (kind === 'dns') Object.assign(node, { domain: '', ip: '' });
   if (kind === 'haproxy') node.address = '';
   if (kind === 'cdn') Object.assign(node, { host: '', port: 443 });
   if (kind === 'transit' || kind === 'block' || exit(kind) || kind === 'internet')
@@ -42,9 +44,16 @@ function parseNode(n) {
   check(isObject(n) && typeof n.kind === 'string' && Object.hasOwn(kinds, n.kind), 'Неизвестный блок');
   check(validTag(n.id) && (fixed(n.kind) ? n.id === n.kind : !fixed(n.id)), 'Неверный идентификатор блока');
   check([n.x, n.y].every(v => Number.isFinite(v) && Math.abs(v) <= 100000), 'Проверьте положение блока');
-  check(typeof n.name === 'string' && n.name.trim() && n.name.length <= 64 && !/\p{Cc}/u.test(n.name), 'Укажите название блока до 64 символов');
+  check(typeof n.name === 'string' && n.name.trim() && n.name.length <= (n.kind === 'dns' ? 253 : 64) && !/\p{Cc}/u.test(n.name), 'Укажите название блока до 64 символов');
   const node = newBlock(n.kind, n.id, Math.round(n.x), Math.round(n.y));
   node.name = n.name.trim();
+  if (n.kind === 'dns') {
+    node.domain = dnsName(n.domain);
+    node.ip = dnsIp(n.ip);
+    check(node.domain, 'Укажите домен без протокола и порта');
+    check(n.ip === '' || node.ip, 'Укажите корректный IPv4 или IPv6');
+    node.name = node.domain;
+  }
   if ('servers' in node) {
     check(Array.isArray(n.servers) && n.servers.length <= (n.kind === 'entry' ? 32 : 1)
       && n.servers.every(validTag), 'Проверьте список серверов');
@@ -104,6 +113,7 @@ function parseCondition(row) {
 
 export function canLink(from, to) {
   if (from === 'gateway') return front(to) || to === 'entry';
+  if (from === 'dns') return ['entry', 'haproxy', 'cdn'].includes(to);
   if (front(from)) return to === 'entry';
   if (router(from)) return to === 'transit' || exit(to) || to === 'internet' || to === 'block';
   return exit(from) && to === 'internet';
@@ -132,8 +142,12 @@ export function parseGraph(graph) {
     const rows = conditions.map(parseCondition);
     check(new Set(rows.map(row => row.type)).size === rows.length, 'Объедините значения одного типа в одно условие');
     const result = { source, target, priority, conditions: rows };
+    if (to.kind === 'dns') {
+      check(validPort(edge.port), 'Укажите порт подключения от 1 до 65535');
+      result.port = edge.port;
+    }
     if (edge.endpoints !== undefined) {
-      check(from.kind === 'gateway' && Array.isArray(edge.endpoints)
+      check(from.kind === 'gateway' && to.kind !== 'dns' && Array.isArray(edge.endpoints)
         && edge.endpoints.length <= 80, 'Адреса доступны только на связях от клиента');
       result.endpoints = edge.endpoints.map(item => {
         check(isObject(item) && validHost(item.host), 'Укажите домен или IPv4 без протокола и порта');
@@ -201,6 +215,8 @@ export function planRouting(graph, servers, proxies = []) {
       }
     }
     if (n.kind === 'gateway') for (const edge of out) {
+      const target = index.get(edge.target);
+      if (target.kind === 'dns') endpoints.push({ name: 'DNS', host: target.domain, port: edge.port });
       for (const endpoint of edge.endpoints || [])
         endpoints.push({ ...endpoint, name: index.get(edge.target).name });
     }

@@ -1,3 +1,4 @@
+import { lookupDns } from './flow-dns.js';
 import { createHash } from 'node:crypto';
 import { emptyGraph, parseGraph, planRouting } from '../shared/flow.js';
 import { config, nodes } from './store.js';
@@ -56,6 +57,13 @@ export function compileFlow(savedGraph, servers) {
 }
 
 export function flowRoutes(api, listServers) {
+  api.post('/flow/dns', async (req, res) => {
+    try { return res.json(await lookupDns(req.body?.domain)); }
+    catch (error) {
+      if (error instanceof TypeError) throw new ApiError(400, error.message);
+      throw error;
+    }
+  });
   api.get('/flow', async (_req, res) => {
     const servers = (await listServers()).map(({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }) =>
       ({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }));

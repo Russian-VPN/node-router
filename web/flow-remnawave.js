@@ -37,6 +37,10 @@ export function selectedHost(hosts, block, graph) {
   for (const edge of graph.edges) {
     if (edge.target === block.id || upstream.includes(edge.target)) parents.push(...(edge.endpoints || []));
   }
+  for (const node of graph.nodes.filter(n => n.kind === 'dns' && upstream.includes(n.id))) {
+    const client = graph.edges.find(e => e.target === node.id && e.source === 'gateway');
+    if (client) parents.push({ host: node.domain, port: client.port });
+  }
   const exact = matched.filter(h => parents.some(parent => endpoint(h, parent)));
   return exact.length === 1 ? exact[0] : null;
 }

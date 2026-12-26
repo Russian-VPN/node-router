@@ -1,3 +1,4 @@
+import { DnsResult } from './flow-dns.jsx';
 import { HostFields } from './flow-remnawave-fields.jsx';
 import { RemoteEditor, FlowProfile, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
@@ -60,7 +61,10 @@ export function EdgeDialog({ graph, edge, close, update }) {
   const conditions = conditional ? rows.map(r => ({ type: r.type, values: r.text.trim().split(/[,\s]+/).filter(Boolean) })) : [];
   const next = { source: from, target: to, priority: conditional ? priority : 0, conditions };
   const client = node?.kind === 'gateway';
-  if (client) {
+  const [port, setPort] = useState(edge.port || 443);
+  const dns = end?.kind === 'dns';
+  if (dns) next.port = port;
+  else if (client) {
     const endpoints = addresses.filter(a => a.host.trim()).map(({ key, ...a }) => ({ ...a, host: a.host.trim() }));
     if (endpoints.length) next.endpoints = endpoints;
   }
@@ -77,7 +81,8 @@ export function EdgeDialog({ graph, edge, close, update }) {
         <label>Назначение<select required disabled={!!edge.target} value={to} onChange={e => target(e.target.value)}>
           {options(graph.nodes.filter(n => n.id !== from && canLink(node?.kind, n.kind)))}</select></label>
       </div>
-      {client && <>
+      {dns ? <label>Порт подключения · {end.domain}<input type="number" required min="1" max="65535"
+        value={port || ''} onChange={e => setPort(Number(e.target.value))} /></label> : client && <>
         {addresses.map(item => <ConnectionAddress key={item.key} graph={graph} value={item} open={open}
           change={patch => setAddresses(addresses.map(a => a === item ? { ...a, ...patch } : a))}
           remove={() => setAddresses(addresses.filter(a => a !== item))} />)}
@@ -121,7 +126,7 @@ export function ListDialog({ graph, close, open }) {
       </button>)}
       <h2>Маршруты</h2>
       {graph.edges.map(e => <button key={e.source + ':' + e.target} onClick={() => open({ edge: e })}>
-        {name(e.source)} → {name(e.target)}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
+        {name(e.source)} → {name(e.target)}{e.port ? ':' + e.port : ''}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
       </button>)}
       <button className="primary" onClick={() => open({ edge: link('', '') })}>Добавить связь</button>
     </div>
@@ -160,6 +165,8 @@ export function PlanDialog({ plan, revision, demo, close, edit }) {
   const { panel, accept, error } = useFlowPanel();
   return <Modal title={demo ? 'Пример · План маршрутизации' : 'Проверка схемы · №' + revision} close={close}>
     <div className="stack">
+      {plan.dns?.map(n => <div key={n.id}><button onClick={() => edit(n.id)}>DNS · {n.domain} ↗</button>
+        <DnsResult ip={n.ip} records={n.records} /></div>)}
       {issues.length ? <><p>Исправьте замечания и повторите проверку.</p>{issues.map((item, i) =>
         item.id ? <button key={i} onClick={() => edit(item.id)}>{item.message} ↗</button> : <p className="bad" key={i}>{item.message}</p>)}</> :
         <>

@@ -114,3 +114,4 @@
   box-shadow:0 6px 24px #0005; color:#edf5ff; font:400 13px/1.5 system-ui,sans-serif;
   white-space:pre-line; overflow-wrap:anywhere; text-align:left;
 }
+.studio-node .dns-dot.idle { color:#94a3b8 }

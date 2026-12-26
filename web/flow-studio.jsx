@@ -1,3 +1,5 @@
+import { DnsDialog, checkDns } from './flow-dns.jsx';
+import { dnsStatus } from '../shared/flow-dns.js';
 import { blockHelp, usePaletteHelp } from './flow-help.js';
 import { useEffect, useRef, useState } from 'react';
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
@@ -12,7 +14,7 @@ import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
 const colors = {
-  gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff',
+  dns: '#62e1d2', gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff',
   haproxy: '#799dff', external: '#ff899b', warp: '#c49aff', proxy: '#eb88ca', cdn: '#ffb65e',
   block: '#f28887', openflux: '#61dbcc',
 };
@@ -21,10 +23,11 @@ const mime = 'application/node-router-block';
 
 function StudioNode({ data }) {
   const { node, note, edit } = data;
+  const status = node.kind === 'dns' && dnsStatus(node.ip, data.records);
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
     <button type="button" onClick={edit}>
-      <i><Icon name={node.kind} /></i><span><strong>{node.name}</strong><small>{note}</small>
+      <i><Icon name={node.kind} /></i><span><strong>{status && <b className={'dns-dot ' + status[0]} aria-label={status[1]}>● </b>}{node.name}</strong><small>{note}</small>
         {data.address && <RemoteStatus address={data.address} tag={node.inbound} />}</span>
     </button>
     {!['internet','block'].includes(node.kind) && <Handle type="source" position={Position.Right} />}
@@ -32,7 +35,7 @@ function StudioNode({ data }) {
 }
 const nodeTypes = { studio: StudioNode };
 
-function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
+function StudioCanvas({ dns, graph, servers, update, open, demo, sample, fitKey }) {
   const palette = usePaletteHelp();
   const instance = useRef(null);
   const canvas = useRef(null);
@@ -47,6 +50,7 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
   useEffect(() => {
     setNodes(graph.nodes.map(node => {
       let note = node.tag || 'Общие маршруты', address;
+      if (node.kind === 'dns') note = 'DNS · ' + (node.ip || dns[node.domain]?.a[0] || dns[node.domain]?.aaaa[0] || 'Без ожидаемого IP');
       if (node.kind === 'gateway') note = 'Начало подключения';
       if (node.kind === 'haproxy') note = (node.address || 'HAProxy') + ' · ' + graph.edges.filter(e => e.source === node.id).length + ' SNI';
       if (node.host) note = node.host + ':' + node.port;
@@ -57,9 +61,9 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
           + (node.servers.length > 1 ? ' +' + (node.servers.length - 1) : '') : 'Сервер удалён';
       }
       return { id: node.id, type: 'studio', position: { x: node.x, y: node.y },
-        data: { node, note, address, edit: () => open({ block: node }) } };
+        data: { node, note, address, records: dns[node.domain], edit: () => open({ block: node }) } };
     }));
-  }, [graph, servers]);
+  }, [graph, servers, dns]);
   useEffect(() => {
     const timer = setTimeout(() => instance.current?.fitView(fit), 65);
     return () => clearTimeout(timer);
@@ -74,7 +78,7 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
   const edges = graph.edges.map(edge => ({
     id: edge.source + ':' + edge.target, ...edge, animated: true, interactionWidth: 26,
     style: { stroke: edge.priority ? colors.warp : '#8faac9', strokeWidth: 2 },
-    label: edge.endpoints?.length
+    label: edge.port ? ':' + edge.port : edge.endpoints?.length
       ? edge.endpoints[0].host + ':' + edge.endpoints[0].port + (edge.endpoints.length > 1 ? ' +' + (edge.endpoints.length - 1) : '')
       : edge.priority ? '#' + edge.priority : '', labelStyle: { fill: '#dcc6ff', fontSize: 12 },
     labelBgStyle: { fill: '#35274c' }, labelBgBorderRadius: 5,
@@ -160,6 +164,7 @@ function Editor({ initial, onPending }) {
   const [example, setExample] = useState(null);
   const [past, undo] = useState([]);
   const [fitKey, fitView] = useState(0);
+  const [dns, setDns] = useState({});
   const [modal, open] = useState(null);
   const [error, fail] = useState('');
   const [busy, saving] = useState(false);
@@ -228,6 +233,11 @@ function Editor({ initial, onPending }) {
         </>}
         <Action className="primary" disabled={!example && (busy || dirty)} onClick={async () => {
           const plan = example ? planRouting(graph, servers) : await api('/flow/preview', 'POST', { revision: saved.revision });
+          if (!example) {
+            const results = await checkDns(graph);
+            setDns(results);
+            plan.dns = graph.nodes.filter(n => n.kind === 'dns').map(n => ({ ...n, records: results[n.domain] }));
+          }
           open({ plan });
         }}><Icon name="check" />Проверить</Action>
       </div>
@@ -243,8 +253,10 @@ function Editor({ initial, onPending }) {
       <button onClick={() => update(arrange(graph), true)}><Icon name="arrange" />Упорядочить</button>
       <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>
     </div>
-    <StudioCanvas graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
-    {modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
+    <StudioCanvas dns={dns} graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
+    {modal?.block?.kind === 'dns' ? <DnsDialog graph={graph} block={modal.block} demo={!!example} close={close}
+      remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}
+      update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
     {modal?.edge && <EdgeDialog graph={graph} edge={modal.edge} close={close} update={update} />}
     {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
