@@ -6,6 +6,17 @@ import { ApiError } from './providers.js';
 
 const key = 'flow-studio';
 const read = () => config.get(key) ?? { revision: 0, graph: emptyGraph(), history: [] };
+// Keep the original revision in history, but never feed retired address blocks
+// to the editor or planner. Do not infer routes from deleted connections.
+function activeGraph(graph) {
+  const removed = new Set(graph.nodes.filter(n => n.kind === 'ingress').map(n => n.id));
+  if (!removed.size) return graph;
+  return {
+    nodes: graph.nodes.filter(n => !removed.has(n.id)),
+    edges: graph.edges.filter(e => !removed.has(e.source) && !removed.has(e.target)),
+  };
+}
+
 function current(revision) {
   const draft = read();
   if (revision !== draft.revision) throw new ApiError(409, 'Схема изменилась в другой вкладке. Скачайте свои правки и обновите страницу.');
@@ -18,7 +29,8 @@ function sanitized(graph) {
 
 // Build a plan from fresh registry data. A saved draft can refer to a deleted
 // server, but a plan must never silently bind to its replacement.
-export function compileFlow(graph, servers) {
+export function compileFlow(savedGraph, servers) {
+  const graph = activeGraph(savedGraph);
   const shared = routes();
   const proxies = nodes.all().map(({ id, name, host, enabled }) => ({ id, name, host, enabled: !!enabled }));
   const { issues, profiles, endpoints, additions } = planRouting(graph, servers, proxies);
@@ -48,7 +60,7 @@ export function flowRoutes(api, listServers) {
     const servers = (await listServers()).map(({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }) =>
       ({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }));
     const { graph, revision, history } = read();
-    return res.json({ graph, revision, servers, history: history.map(({ revision, date }) => ({ revision, date })) });
+    return res.json({ graph: activeGraph(graph), revision, servers, history: history.map(({ revision, date }) => ({ revision, date })) });
   });
   api.get('/flow/history/:revision', (req, res) => {
     const entry = read().history.find(item => String(item.revision) === req.params.revision);

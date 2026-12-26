@@ -282,3 +282,23 @@ test('only client links accept valid subscription addresses', () => {
   graph.edges.find(e => e.source === 'edge').endpoints = [{ host: 'valid.example.org', port: 443 }];
   assert.throws(() => parseGraph(graph), /клиента/);
 });
+
+test('retired address blocks cannot prevent creating a new client link', async () => {
+  const api = fixture();
+  const graph = viaProxy();
+  graph.edges = graph.edges.filter(e => e.target !== 'edge');
+  const clean = structuredClone(graph);
+  for (const id of ['old1', 'old2', 'old3']) {
+    graph.nodes.push({ kind: 'ingress', id, name: id, host: id + '.example.org', port: 443, x: 0, y: 0 });
+    graph.edges.push(link('gateway', id), link(id, 'edge'));
+  }
+  config.set('flow-studio', { graph, revision: 57, history: [] });
+  const draft = await api.get();
+  assert.deepEqual(draft.graph, clean);
+  assert.deepEqual((await api.preview(57)).endpoints, []);
+  draft.graph.edges.push({ ...link('gateway', 'edge'), endpoints: [{ host: 'new.example.org', port: 443 }] });
+  await api.put(parseGraph(draft.graph), 57);
+  assert.deepEqual((await api.get()).graph, draft.graph);
+  assert.equal((await api.preview(58)).endpoints[0].host, 'new.example.org');
+  assert.deepEqual(await api.history(57), graph);
+});
