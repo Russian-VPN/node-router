@@ -1,4 +1,4 @@
-import { emptyGraph, exit, newBlock, parseGraph } from '../shared/flow.js';
+import { emptyGraph, kinds, exit, newBlock, parseGraph } from '../shared/flow.js';
 
 export const link = (source, target) => ({ source, target, priority: 0, conditions: [] });
 
@@ -85,4 +85,12 @@ export function mergeProfile(profile, routing) {
     throw new Error('Проверьте формат правил исходного профиля');
   if (rules.some(r => r.inboundTag?.includes(inbound))) throw new Error('В профиле уже есть правила для этого входа. Сверьте их с экспортом вручную.');
   return { ...profile, routing: { ...profile.routing, rules: [...rules, ...routing.rules] } };
+}
+
+// Update legacy defaults on load without rewriting the saved diagram.
+export function withCurrentNames(graph) {
+  const legacy = { gateway: 'Balanced Gateway', ingress: 'Внешний вход' };
+  const nodes = graph.nodes.map(node => node.name === legacy[node.kind]
+    ? { ...node, name: kinds[node.kind] } : node);
+  return { ...graph, nodes };
 }

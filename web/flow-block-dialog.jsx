@@ -122,7 +122,7 @@ function Traffic({ graph, block }) {
         <small>{block.kind === 'haproxy' ? get(e.target).sni || 'Без SNI' : e.priority ? 'Приоритет ' + e.priority : 'Основной'}</small></div>
       {e.conditions.map(c => <small key={c.type}>{fields[c.type]} · {c.values.join(', ')}</small>)}
     </div>)}
-    <p>{block.kind === 'gateway' ? 'Соедините шлюз со входными нодами напрямую или через HAProxy, CDN и внешние входы.'
+    <p>{block.kind === 'gateway' ? 'Соедините клиента с адресом подключения, HAProxy, CDN или входной нодой.'
       : 'Чтобы изменить условия маршрута, нажмите на линию связи на схеме.'}</p>
   </>;
 }
@@ -178,7 +178,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
               {input('address', 'Адрес HAProxy на схеме', 'proxy.example.org')}
               <p>Адрес служит подписью. После подтверждения маршруты синхронизируются на всех включённых HAProxy.</p>
             </>}
-            {node.kind === 'gateway' && <p>Точка входа для клиентов. Выбор сервера на стороне клиента настраивается отдельно.</p>}
+            {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}
             {'tag' in node && <button type="button" onClick={() => go('traffic')}>Тег выхода Xray · {node.tag || 'Указать тег'}</button>}
           </>}
@@ -199,7 +199,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
               {'host' in node ? input('host', 'Публичный адрес', 'edge.example.org') : input('inbound', 'Тег входа Xray · inboundTag')}
               <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" onChange={e => change({ port: Number(e.target.value) })} /></label>
             </div>
-            {'host' in node && <p>Внешний вход настраивается у провайдера. Выбрать публичный адрес из панели можно в разделе «Хосты».</p>}
+            {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI задаётся отдельно на входной ноде.</p>}
           </>}
           {tab === 'protection' && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
           {tab === 'network' && <>

@@ -5,7 +5,7 @@ import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canLink, fixed, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, useDialogs } from './ui.jsx';
-import { arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
+import { withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
@@ -47,7 +47,7 @@ function StudioCanvas({ graph, servers, update, open, demo, sample, fitKey }) {
   useEffect(() => {
     setNodes(graph.nodes.map(node => {
       let note = node.tag || 'Общие маршруты', address;
-      if (node.kind === 'gateway') note = 'Точка входа';
+      if (node.kind === 'gateway') note = 'Начало подключения';
       if (node.kind === 'haproxy') note = (node.address || 'HAProxy') + ' · ' + graph.edges.filter(e => e.source === node.id).length + ' SNI';
       if (node.host) note = node.host + ':' + node.port;
       if (node.servers) {
@@ -252,7 +252,7 @@ function Editor({ initial, onPending }) {
 export function FlowStudio({ onPending }) {
   const [initial, load] = useState(null);
   const [error, fail] = useState('');
-  const reload = () => api('/flow').then(load).catch(e => fail(e.message));
+  const reload = () => api('/flow').then(data => load({ ...data, graph: withCurrentNames(data.graph) })).catch(e => fail(e.message));
   useEffect(() => { void reload(); }, []);
   if (!initial) return error ? <p role="alert">{error} <button onClick={reload}>Повторить</button></p> : <p>Загрузка схемы…</p>;
   return <Editor initial={initial} onPending={onPending} />;

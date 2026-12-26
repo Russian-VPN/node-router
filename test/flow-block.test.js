@@ -9,6 +9,7 @@ test('node sections follow the demonstration and other blocks only expose releva
   assert.deepEqual(blockTabs('entry'), ['servers', 'mode', 'connection', 'protection', 'sniffing',
     'traffic', 'fallbacks', 'network']);
   assert.deepEqual(blockTabs('transit'), blockTabs('entry'));
+  assert.deepEqual(blockTabs('gateway'), ['general', 'traffic']);
   assert.ok(blockTabs('haproxy').includes('hosts'));
   assert.ok(!blockTabs('warp').includes('servers'));
   for (const kind of Object.keys(kinds)) {

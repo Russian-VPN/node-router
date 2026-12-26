@@ -1,7 +1,7 @@
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
 export const kinds = {
-  gateway: 'Balanced Gateway', internet: 'Интернет',
-  entry: 'Входная нода', transit: 'Транзитная нода', ingress: 'Внешний вход',
+  gateway: 'Клиент', internet: 'Интернет',
+  entry: 'Входная нода', transit: 'Транзитная нода', ingress: 'Адрес подключения',
   haproxy: 'HAProxy', external: 'Внешний транзит', warp: 'WARP-выход',
   proxy: 'Внешний прокси', cdn: 'CDN', block: 'Блокировка', openflux: 'OpenFlux',
 };
@@ -104,6 +104,7 @@ function parseCondition(row) {
 
 export function canLink(from, to) {
   if (from === 'gateway') return front(to) || to === 'entry';
+  if (from === 'ingress' && to === 'haproxy') return true;
   if (front(from)) return to === 'entry';
   if (router(from)) return to === 'transit' || exit(to) || to === 'internet' || to === 'block';
   return exit(from) && to === 'internet';
@@ -114,7 +115,7 @@ export function parseGraph(graph) {
     && graph.edges.length <= 200, 'В схеме допустимо до 80 блоков и 200 связей');
   const nodes = graph.nodes.map(parseNode);
   const index = new Map(nodes.map(node => [node.id, node]));
-  check(index.size === nodes.length && index.has('gateway') && index.has('internet'), 'Проверьте уникальность блоков, наличие шлюза и интернета');
+  check(index.size === nodes.length && index.has('gateway') && index.has('internet'), 'Проверьте уникальность блоков, наличие клиента и интернета');
   const children = new Map(nodes.map(node => [node.id, new Set()]));
   const edges = graph.edges.map(edge => {
     check(isObject(edge), 'Некорректная связь');

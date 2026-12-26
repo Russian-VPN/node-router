@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
-import { arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
+import { withCurrentNames, arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'nr-flow-'));
 process.env.DATA_DIR = directory;
@@ -250,4 +250,23 @@ test('existing server bindings survive a draft save without copying SSH credenti
   const plan = await api.preview();
   assert.equal(plan.changes[0].next.target, servers[0].host);
   assert.doesNotMatch(JSON.stringify([saved, plan]), /never-copy/);
+});
+
+test('client connects through a subscription address to HAProxy with separate SNI', async () => {
+  const api = fixture();
+  const graph = viaProxy();
+  graph.nodes.push({ ...newBlock('ingress', 'public', 50, 0), host: 'public.example.org' });
+  graph.edges.find(e => e.target === 'edge').source = 'public';
+  graph.edges.push(link('gateway', 'public'));
+  await api.put(graph);
+  const plan = await api.preview();
+  assert.deepEqual(plan.issues, []);
+  assert.equal(plan.endpoints[0].host, 'public.example.org');
+  assert.equal(plan.changes[0].next.sni, 'vpn.example.com');
+  const saved = (await api.get()).graph;
+  const client = saved.nodes.find(n => n.kind === 'gateway');
+  client.name = 'Balanced Gateway';
+  assert.equal(withCurrentNames(saved).nodes.find(n => n.kind === 'gateway').name, 'Клиент');
+  client.name = 'Телефон';
+  assert.equal(withCurrentNames(saved).nodes.find(n => n.kind === 'gateway').name, 'Телефон');
 });
