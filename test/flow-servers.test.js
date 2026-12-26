@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
 import { link } from '../web/flow-data.js';
-import { arrangeServers, groupAssigned, makeRoom, removeServer } from '../web/flow-servers.js';
+import { arrangeServers, groupAssigned, inside, setCollapsed, removeServer } from '../web/flow-servers.js';
 import { blockTabs } from '../web/flow-block.js';
 
 const servers = [{ id: 'a', host: '192.0.2.10' }, { id: 'b', host: '192.0.2.20' }];
@@ -60,8 +60,11 @@ test('layout, expansion and deletion preserve independent nodes and remove dangl
   const graph = example();
   const arranged = arrangeServers(graph);
   assert.ok(arranged.nodes.find(n => n.id === 'two').x > arranged.nodes.find(n => n.id === 'one').x);
-  const spaced = makeRoom(graph,'one');
-  assert.ok(spaced.nodes.find(n => n.id === 'two').y > 350);
+  const folded = setCollapsed(graph, 'one', true);
+  const expanded = setCollapsed(folded, 'one', false);
+  assert.deepEqual(expanded.nodes.map(n => [n.x, n.y]), graph.nodes.map(n => [n.x, n.y]));
+  assert.equal(folded.nodes.find(n => n.id === 'one').collapsed, true);
+  assert.equal(inside(expanded, { x: 20, y: 100 }, 'two').id, 'two');
   const removed = removeServer(graph,'two');
   assert.ok(!removed.nodes.some(n => n.id === 'xray'));
   assert.ok(!removed.edges.some(e => e.source === 'xray' || e.target === 'two'));

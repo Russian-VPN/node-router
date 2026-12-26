@@ -13,3 +13,4 @@
 .vps-bus { pointer-events:none; position:absolute; top:113px; left:19px; border-left:1px solid #698aa6 }
 .vps-bus::before { content:""; position:absolute; right:0; top:50%; width:20px; border-top:1px solid #698aa6 }
 .studio .react-flow__node-server { border:none; padding:0; background:none }
+.vps-box.vps-raised { background:#142336; box-shadow:0 14px 32px #050c1970; border-color:#91c7ff }

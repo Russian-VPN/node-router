@@ -13,7 +13,7 @@ export function ServerNode({ data }) {
   const count = children.length;
   const serviceCount = new Intl.PluralRules('ru').select(count);
   const unit = { one: 'сервис', few: 'сервиса', many: 'сервисов' }[serviceCount];
-  return <div className="vps-box">
+  return <div className={data.raised ? 'vps-box vps-raised' : 'vps-box'}>
     <Handle type="target" position={Position.Left} style={{top: node.collapsed || !count ? '50%' : 113 + (count-1)*45}} />
     <div className="vps-head">
       <Icon name="server" />

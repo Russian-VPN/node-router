@@ -4,9 +4,10 @@ import { newBlock, parseGraph, router } from '../shared/flow.js';
 export const width = 348;
 export const height = (box, count) => box.collapsed ? 80 : 130 + count * 90;
 
-export function inside(graph, point) {
-  return graph.nodes.find(box => box.kind === 'server' && point.x >= box.x && point.x <= box.x + width &&
-    point.y >= box.y && point.y <= box.y + height(box, members(graph, box.id).length));
+export function inside(graph, point, raised) {
+  const contains = box => box.kind === 'server' && point.x >= box.x && point.x <= box.x + width &&
+    point.y >= box.y && point.y <= box.y + height(box, members(graph, box.id).length);
+  return graph.nodes.find(n => n.id === raised && contains(n)) || graph.nodes.find(contains);
 }
 
 export function serviceBlock(graph, box, kind) {
@@ -64,20 +65,9 @@ export function arrangeServers(graph) {
   }) };
 }
 
-// Make room below a growing server without resetting the user's layout.
-export function makeRoom(graph, id) {
-  const box = graph.nodes.find(n => n.id === id);
-  if (!box || box.collapsed) return graph;
-  const size = n => n.kind === 'server' ? height(n, members(graph, n.id).length) : 74;
-  let bottom = box.y + size(box) + 24;
-  const moved = new Map();
-  for (const n of graph.nodes.filter(n => !n.parent && n !== box && n.y >= box.y &&
-    n.x < box.x + width && n.x + (n.kind === 'server' ? width : 218) > box.x).sort((a,b) => a.y - b.y)) {
-    if (n.y >= bottom) break;
-    moved.set(n.id, bottom);
-    bottom += size(n) + 24;
-  }
-  return { ...graph, nodes: graph.nodes.map(n => moved.has(n.id) ? { ...n, y: moved.get(n.id) } : n) };
+// Expanding a server only changes its own bounds.
+export function setCollapsed(graph, id, collapsed) {
+  return { ...graph, nodes: graph.nodes.map(n => n.id === id ? { ...n, collapsed } : n) };
 }
 
 // Only reuse explicit single-server assignments or a unique proxy address.
