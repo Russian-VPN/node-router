@@ -157,7 +157,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
   return <div className="studio-work">
     <div ref={palette} className="studio-palette">
       <h2>Палитра</h2><p>Сервисы — внутрь VPS</p>
-      {Object.keys(kinds).filter(kind => !fixed(kind)).map(kind =>
+      {Object.keys(kinds).filter(kind => !fixed(kind) && kind !== 'panel').map(kind =>
         <button key={kind} data-help={blockHelp[kind]} draggable onDragStart={e => { e.dataTransfer.setData(mime, kind); e.dataTransfer.effectAllowed = 'copy'; }}
           onClick={() => add(kind)} style={{ '--tint': colors[kind] }}>
           <Icon name={kind} />{kinds[kind]}
