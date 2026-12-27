@@ -1,6 +1,6 @@
 // Server boxes are layout and inventory references. Only service routes enter
 // the Xray and HAProxy plans. Never trust a visual flag supplied by a client.
-export const services = ['haproxy', 'entry', 'transit', 'web', 'panel'];
+export const services = ['haproxy', 'remna', 'web', 'panel'];
 export const decorative = n => n?.kind === 'web' || n?.kind === 'panel';
 export const localLink = (a, b) => !!a?.parent && a.parent === b?.parent;
 export const visualLink = (a, b) => localLink(a, b) || decorative(a) || decorative(b);
@@ -53,12 +53,12 @@ export function serviceGraph(graph, servers) {
         if (proxy) problem(box, 'на порту ' + port + ' нет входа Xray');
         continue;
       }
-      if (proxy && (child.kind !== 'entry' || child.parent === from.parent)) {
+      if (proxy && (child.kind !== 'remna' || child.parent === from.parent)) {
         problem(from, 'выберите вход Xray на другом сервере');
         continue;
       }
-      if (from.servers && child.kind !== 'transit') {
-        problem(from, 'выберите порт транзитной ноды');
+      if (from.servers && child.kind !== 'remna') {
+        problem(from, 'выберите порт Remnawave Node');
         continue;
       }
       edges.push({ ...edge, target: child.id, ...(viaDns ? { domain: to.domain } : {}) });

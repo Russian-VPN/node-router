@@ -69,11 +69,17 @@ export function hostsForProxy(panel, graph, block, servers) {
   }));
 }
 
+// A route to a VPS selects its receiving service by port.
+export function incomingLinks(graph, block) {
+  return graph.edges.filter(e => e.target === block.id ||
+    (block.parent && e.target === block.parent && e.port === block.port));
+}
+
 export function sourceProfiles(panel, graph, block, servers) {
   const profiles = new Map();
-  for (const edge of graph.edges.filter(e => e.target === block.id)) {
+  for (const edge of incomingLinks(graph, block)) {
     const source = graph.nodes.find(n => n.id === edge.source);
-    if (!source?.servers) continue;
+    if (!source?.servers || (block.parent && source.parent === block.parent)) continue;
     for (const { profile } of blockBindings(panel, source, servers)) {
       if (profile) profiles.set(profile.uuid, profile);
     }

@@ -1,5 +1,5 @@
 import { visualLink } from '../shared/flow-servers.js';
-import { matches } from './flow-remnawave.js';
+import { incomingLinks, matches } from './flow-remnawave.js';
 import { useEffect, useId, useState } from 'react';
 import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
 import { Action, Modal, useDialogs } from './ui.jsx';
@@ -57,7 +57,6 @@ function Tabs({ tabs, tab, go, issues, id }) {
 }
 
 function ServerPicker({ block, panel, servers, graph, change, input, query, search }) {
-  const entry = block.kind === 'entry';
   const cards = serverCards(panel, servers);
   const missing = block.servers.filter(id => !servers.some(s => s.id === id));
   const visible = cards.filter(({ server, node }) => [server?.name, server?.host, node?.name, node?.address]
@@ -69,7 +68,7 @@ function ServerPicker({ block, panel, servers, graph, change, input, query, sear
     if (server && block.servers.includes(server.id))
       return change({ servers: block.servers.filter(id => id !== server.id) });
     if (!server && block.backend === node.address) return change({ backend: '' });
-    if (entry && server && block.servers.length) return change({ servers: [...block.servers, server.id] });
+    if (server && block.servers.length) return change({ servers: [...block.servers, server.id] });
     if (!node) return change({ backend: '', servers: [server.id] });
     const patch = chooseNode(panel, node, servers, block);
     if (block.name === kinds[block.kind]) patch.name = node.name.slice(0, 64);
@@ -89,7 +88,7 @@ function ServerPicker({ block, panel, servers, graph, change, input, query, sear
       {!!missing.length && <button type="button" className="danger" onClick={() => change({ servers: block.servers.filter(id => !missing.includes(id)) })}>Убрать отсутствующие серверы</button>}
     </div>
     <div className="fb-pair">
-      <strong>{entry ? 'Привязка к входным нодам' : 'Хост транзитной ноды'}</strong>
+      <strong>Привязка к нодам Remnawave</strong>
       {cards.length > 4 && <input type="search" value={query} aria-label="Поиск серверов" onChange={e => search(e.target.value)} placeholder="Имя или адрес" />}
     </div>
     <div className="fb-cards">
@@ -107,12 +106,12 @@ function ServerPicker({ block, panel, servers, graph, change, input, query, sear
     </div>
     {!visible.length && <p>{cards.length ? 'Совпадений нет.' : 'Добавьте сервер в разделе «Серверы» или укажите адрес ниже.'}</p>}
     {!block.servers.length && input('backend', 'Адрес ноды без SSH · домен или IPv4', 'node.example.org')}
-    {entry && cards.some(c => !c.server) && <small>Ноду без SSH можно выбрать только отдельно. Она заменит текущий выбор.</small>}
+    {cards.some(c => !c.server) && <small>Ноду без SSH можно выбрать только отдельно. Она заменит текущий выбор.</small>}
   </>;
 }
 
 function Traffic({ graph, block }) {
-  const incoming = graph.edges.filter(e => e.target === block.id);
+  const incoming = incomingLinks(graph, block);
   const outgoing = graph.edges.filter(e => e.source === block.id).sort(byPriority);
   const get = id => graph.nodes.find(n => n.id === id);
   return <>
@@ -209,7 +208,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
               {'host' in node ? input('host', 'Публичный адрес', 'edge.example.org') : input('inbound', 'Тег входа Xray · inboundTag')}
               <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" onChange={e => change({ port: Number(e.target.value) })} /></label>
             </div>
-            {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI задаётся отдельно на входной ноде.</p>}
+            {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI задаётся отдельно в Remnawave Node.</p>}
           </>}
           {!box && tab === 'protection' && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
           {tab === 'network' && <>

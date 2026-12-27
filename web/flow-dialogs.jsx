@@ -100,7 +100,7 @@ export function EdgeDialog({ graph, edge, close, update }) {
           remove={() => setAddresses(addresses.filter(a => a !== item))} />)}
         {addresses.length < 80 && <button type="button" onClick={() => setAddresses([...addresses,
           { key: crypto.randomUUID(), host: '', port: 443 }])}>＋ Добавить адрес</button>}
-        <small>Адрес и порт из подписки необязательны. SNI задаётся на входной ноде.</small>
+        <small>Адрес и порт из подписки необязательны. SNI задаётся в Remnawave Node.</small>
       </>}
       {!visual && router(node?.kind) && <div className="cols studio-modes">{[false, true].map(value =>
         <button key={String(value)} type="button" aria-pressed={specific === value} onClick={() => choose(value)}>

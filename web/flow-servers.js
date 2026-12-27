@@ -17,7 +17,6 @@ export function serviceBlock(graph, box, kind) {
   if (kind === 'haproxy') block.port = 443;
   if (router(kind)) {
     block.servers = [box.serverId];
-    block.name = kind === 'entry' ? 'Xray' : 'Xray · транзит';
     if (used.some(n => n.port === 443)) block.port = 9000;
   }
   while (used.some(n => n.port === block.port) && block.port < 65535) block.port++;

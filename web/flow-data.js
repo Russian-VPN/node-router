@@ -5,10 +5,10 @@ export const link = (source, target) => ({ source, target, priority: 0, conditio
 export function sampleGraph() {
   const graph = emptyGraph();
   const add = (kind, id, name, params) => graph.nodes.push({ ...newBlock(kind, id, 0, 0), name, ...params });
-  add('entry', 'entry-a', 'Входная нода 01', { servers: ['sample-a'], inbound: 'entry-01' });
-  add('entry', 'entry-b', 'Входная нода 02', { servers: ['sample-b'], inbound: 'entry-02' });
+  add('remna', 'entry-a', 'Remnawave Node 01', { servers: ['sample-a'], inbound: 'entry-01' });
+  add('remna', 'entry-b', 'Remnawave Node 02', { servers: ['sample-b'], inbound: 'entry-02' });
   add('warp', 'warp-a', 'WARP-выход 01', { tag: 'warp-01' });
-  add('transit', 'transit', 'Транзитная нода', { servers: ['sample-c'] });
+  add('remna', 'transit', 'Remnawave Node 03', { inbound: 'transit-in', servers: ['sample-c'] });
   add('warp', 'warp-b', 'WARP-выход 02', { tag: 'warp-02' });
   for (const suffix of ['a', 'b']) {
     const entry = 'entry-' + suffix, warp = 'warp-' + suffix;

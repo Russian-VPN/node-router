@@ -16,7 +16,7 @@ const panel = { profiles: [profile], nodes: [first, second], hosts: [
   { ...host, uuid: 'wrong-profile', profileId: 'another' },
 ] };
 const servers = [{ id: 'ssh', host: 'one.example.org' }];
-const entry = { ...newBlock('entry', 'entry1', 0, 0), servers: ['ssh'], inbound: 'ENTRY', sni: host.sni };
+const entry = { ...newBlock('remna', 'entry1', 0, 0), servers: ['ssh'], inbound: 'ENTRY', sni: host.sni };
 
 test('block settings match the exact registered node and only its active inbound', () => {
   const [matched] = blockBindings(panel, entry, servers);
@@ -44,7 +44,7 @@ test('choosing a panel node copies only draft settings and keeps Xray and public
 
 test('do not guess a registry record or active input when several are available', () => {
   const multi = { ...first, inbounds: profile.inbounds };
-  const patch = chooseNode(panel, multi, [...servers, { id: 'second', host: first.address }], newBlock('entry', 'new', 0, 0));
+  const patch = chooseNode(panel, multi, [...servers, { id: 'second', host: first.address }], newBlock('remna', 'new', 0, 0));
   assert.equal(patch.inbound, '');
   assert.deepEqual(patch.servers, []);
   assert.equal(patch.backend, first.address);
@@ -72,4 +72,11 @@ test('an explicit upstream endpoint distinguishes hosts sharing the same SNI', (
   assert.equal(selectedHost(hosts, entry, graph), other);
   address.port++;
   assert.equal(selectedHost(hosts, entry, graph), null);
+});
+
+test('previous profile is selected through the destination server and matching port', () => {
+  const block = { ...newBlock('remna', 'receiver', 0, 0), parent:'vps', port:9000 };
+  const graph = { nodes:[entry,block], edges:[{ ...link(entry.id,'vps'), port:9000 }] };
+  assert.deepEqual(sourceProfiles(panel, graph, block, servers), [profile]);
+  assert.deepEqual(sourceProfiles(panel, graph, { ...block, port:443 }, servers), []);
 });

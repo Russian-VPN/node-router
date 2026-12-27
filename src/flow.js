@@ -1,6 +1,6 @@
 import { lookupDns } from './flow-dns.js';
 import { createHash } from 'node:crypto';
-import { emptyGraph, parseGraph, planRouting } from '../shared/flow.js';
+import { currentNode, emptyGraph, parseGraph, planRouting } from '../shared/flow.js';
 import { config, nodes } from './store.js';
 import { routes, saveRoutes, validateRoutes } from './cdn.js';
 import { ApiError } from './providers.js';
@@ -11,9 +11,9 @@ const read = () => config.get(key) ?? { revision: 0, graph: emptyGraph(), histor
 // to the editor or planner. Do not infer routes from deleted connections.
 function activeGraph(graph) {
   const removed = new Set(graph.nodes.filter(n => n.kind === 'ingress').map(n => n.id));
-  if (!removed.size) return graph;
+
   return {
-    nodes: graph.nodes.filter(n => !removed.has(n.id)),
+    nodes: graph.nodes.filter(n => !removed.has(n.id)).map(currentNode),
     edges: graph.edges.filter(e => !removed.has(e.source) && !removed.has(e.target)),
   };
 }

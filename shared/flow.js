@@ -3,12 +3,12 @@ import { dnsName, dnsIp } from './flow-dns.js';
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
 export const kinds = {
   gateway: 'Клиент', internet: 'Интернет',
-  server: 'Сервер', web: 'Веб-сервер', panel: 'Remnawave Panel', dns: 'DNS', entry: 'Входная нода', transit: 'Транзитная нода',
+  server: 'Сервер', web: 'Веб-сервер', panel: 'Remnawave Panel', dns: 'DNS', remna: 'Remnawave Node',
   haproxy: 'HAProxy', external: 'Внешний транзит', warp: 'WARP-выход',
   proxy: 'Внешний прокси', cdn: 'CDN', block: 'Блокировка', openflux: 'OpenFlux',
 };
 export const fixed = kind => ['gateway', 'internet'].includes(kind);
-export const router = kind => ['entry', 'transit'].includes(kind);
+export const router = kind => kind === 'remna';
 export const exit = kind => ['warp', 'proxy', 'external', 'openflux'].includes(kind);
 export const front = kind => ['dns', 'haproxy', 'cdn'].includes(kind);
 export const fields = {
@@ -18,14 +18,14 @@ export const byPriority = (a, b) => b.priority - a.priority;
 
 export function newBlock(kind, id, x, y) {
   const node = { id, kind, name: kinds[kind], x, y };
-  if (router(kind)) Object.assign(node, { servers: [], port: 443, inbound: kind + '-in', sni: '' });
+  if (router(kind)) Object.assign(node, { servers: [], port: 443, inbound: 'entry-in', tag: 'transit', sni: '' });
   if (kind === 'server') Object.assign(node, { serverId: '', collapsed: false });
   if (kind === 'web') Object.assign(node, { engine: 'nginx', port: 80 });
   if (kind === 'panel') node.port = 3000;
   if (kind === 'dns') Object.assign(node, { domain: '', ip: '' });
   if (kind === 'haproxy') node.address = '';
   if (kind === 'cdn') Object.assign(node, { host: '', port: 443 });
-  if (kind === 'transit' || kind === 'block' || exit(kind) || kind === 'internet')
+  if (kind === 'block' || exit(kind) || kind === 'internet')
     node.tag = kind === 'internet' ? 'direct' : kind;
   return node;
 }
@@ -44,7 +44,16 @@ const isObject = value => value && typeof value === 'object' && !Array.isArray(v
 function check(ok, message, field) {
   if (!ok) throw Object.assign(new Error(message), field ? { field } : {});
 }
-function parseNode(n) {
+// Old diagrams used separate kinds for the same Xray service.
+export function currentNode(n) {
+  if (n?.kind !== 'entry' && n?.kind !== 'transit') return n;
+  const name = typeof n.name === 'string'
+    ? n.name.replace(/^(?:Входная нода|Транзитная нода|Xray(?: · транзит)?)(?= [0-9]+$|$)/, kinds.remna) : n.name;
+  return { tag: 'transit', ...n, name, kind: 'remna' };
+}
+
+function parseNode(raw) {
+  const n = currentNode(raw);
   check(isObject(n) && typeof n.kind === 'string' && Object.hasOwn(kinds, n.kind), 'Неизвестный блок');
   check(validTag(n.id) && (fixed(n.kind) ? n.id === n.kind : !fixed(n.id)), 'Неверный идентификатор блока');
   check([n.x, n.y].every(v => Number.isFinite(v) && Math.abs(v) <= 100000), 'Проверьте положение блока');
@@ -77,7 +86,7 @@ function parseNode(n) {
     node.name = node.domain;
   }
   if ('servers' in node) {
-    check(Array.isArray(n.servers) && n.servers.length <= (n.kind === 'entry' ? 32 : 1)
+    check(Array.isArray(n.servers) && n.servers.length <= 32
       && n.servers.every(validTag), 'Проверьте список серверов');
     node.servers = [...new Set(n.servers)];
     if (n.backend !== undefined && n.backend !== '') {
@@ -134,12 +143,12 @@ function parseCondition(row) {
 }
 
 export function canLink(from, to) {
-  if (to === 'server') return ['gateway', 'dns', 'cdn', 'haproxy', 'entry', 'transit'].includes(from);
+  if (to === 'server') return ['gateway', 'dns', 'cdn', 'haproxy', 'remna'].includes(from);
   if (from === 'haproxy' && to === 'dns') return true;
-  if (from === 'gateway') return front(to) || to === 'entry';
-  if (from === 'dns') return ['entry', 'haproxy', 'cdn'].includes(to);
-  if (front(from)) return to === 'entry';
-  if (router(from)) return to === 'transit' || exit(to) || to === 'internet' || to === 'block';
+  if (from === 'gateway') return front(to) || router(to);
+  if (from === 'dns') return ['remna', 'haproxy', 'cdn'].includes(to);
+  if (front(from)) return router(to);
+  if (router(from)) return router(to) || exit(to) || to === 'internet' || to === 'block';
   return exit(from) && to === 'internet';
 }
 

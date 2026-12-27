@@ -17,7 +17,7 @@ import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
 const colors = {
-  server: '#91c7ff', web: '#66d6ac', panel: '#cfabff', dns: '#62e1d2', gateway: '#ffb778', internet: '#54d5e3', entry: '#78e5b2', transit: '#7fbaff',
+  server: '#91c7ff', web: '#66d6ac', panel: '#cfabff', dns: '#62e1d2', gateway: '#ffb778', internet: '#54d5e3', remna: '#78e5b2',
   haproxy: '#799dff', external: '#ff899b', warp: '#c49aff', proxy: '#eb88ca', cdn: '#ffb65e',
   block: '#f28887', openflux: '#61dbcc',
 };

@@ -6,9 +6,10 @@ import { blockTabs, sections, inspectBlock, serverCards, inboundSection } from '
 import { chooseNode } from '../web/flow-remnawave.js';
 
 test('node sections follow the demonstration and other blocks only expose relevant controls', () => {
-  assert.deepEqual(blockTabs('entry'), ['servers', 'mode', 'connection', 'protection', 'sniffing',
+  assert.deepEqual(blockTabs('remna'), ['servers', 'mode', 'connection', 'protection', 'sniffing',
     'traffic', 'fallbacks', 'network']);
-  assert.deepEqual(blockTabs('transit'), blockTabs('entry'));
+  assert.equal(kinds.remna, 'Remnawave Node');
+  assert.ok(!kinds.entry && !kinds.transit);
   assert.deepEqual(blockTabs('gateway'), ['general', 'traffic']);
   assert.ok(blockTabs('haproxy').includes('hosts'));
   assert.ok(!blockTabs('warp').includes('servers'));
@@ -24,9 +25,9 @@ test('a field on an inactive tab can prevent saving and identifies the section t
   const graph = sampleGraph();
   const before = structuredClone(graph);
   for (const [kind, patch, tab] of [
-    ['entry', { name: '  ' }, 'servers'], ['entry', { port: 65536 }, 'connection'],
-    ['entry', { sni: 'https://invalid' }, 'protection'], ['transit', { inbound: '' }, 'connection'],
-    ['transit', { tag: 'bad tag' }, 'traffic'], ['cdn', { host: '' }, 'connection'],
+    ['remna', { name: '  ' }, 'servers'], ['remna', { port: 65536 }, 'connection'],
+    ['remna', { sni: 'https://invalid' }, 'protection'], ['remna', { inbound: '' }, 'connection'],
+    ['remna', { tag: 'bad tag' }, 'traffic'], ['cdn', { host: '' }, 'connection'],
     ['internet', { tag: '' }, 'traffic'], ['haproxy', { address: 'invalid' }, 'general'],
   ]) {
     const node = graph.nodes.find(n => n.kind === kind) || newBlock(kind, 'new', 0, 0);
@@ -40,7 +41,7 @@ test('a field on an inactive tab can prevent saving and identifies the section t
 
 test('block validation uses the pending values and adds automatic exits only once', () => {
   const graph = sampleGraph();
-  const entry = graph.nodes.find(n => n.kind === 'entry');
+  const entry = graph.nodes.find(n => n.kind === 'remna');
   const result = inspectBlock(graph, { ...entry, inbound: 'NEW' }, sampleServers);
   assert.deepEqual(result.issues, []);
   assert.equal(result.next.nodes.find(n => n.id === entry.id).inbound, 'NEW');
@@ -54,7 +55,7 @@ test('block validation uses the pending values and adds automatic exits only onc
 
 test('an unfinished draft remains editable and warns about missing targets and SNI', () => {
   const graph = emptyGraph();
-  const entry = newBlock('entry', 'node', 0, 0);
+  const entry = newBlock('remna', 'node', 0, 0);
   const ha = newBlock('haproxy', 'ha', 0, 0);
   graph.nodes.push(ha, entry);
   graph.edges.push(link('gateway', ha.id), link(ha.id, entry.id), link(entry.id, 'internet'));

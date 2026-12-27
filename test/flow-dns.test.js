@@ -25,7 +25,7 @@ test('client port and DNS host are independent of HAProxy SNI and backend port',
   const graph = emptyGraph();
   const dns = { ...newBlock('dns', 'name', 100, 0), domain: 'vpn.example.org', ip: '192.0.2.10' };
   graph.nodes.push(dns, newBlock('haproxy', 'proxy', 200, 0),
-    { ...newBlock('entry', 'node', 300, 0), backend: '192.0.2.20', sni: 'tls.example.org', port: 9000 });
+    { ...newBlock('remna', 'node', 300, 0), backend: '192.0.2.20', sni: 'tls.example.org', port: 9000 });
   graph.edges.push({ ...link('gateway', 'name'), port: 8443 }, link('name','proxy'), link('proxy','node'), link('node','internet'));
   const saved = parseGraph(graph);
   assert.deepEqual(parseGraph(saved), saved);

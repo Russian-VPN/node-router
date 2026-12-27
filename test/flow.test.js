@@ -115,7 +115,7 @@ test('invalid graphs and empty conditions cannot become unrestricted routes', ()
     assert.throws(() => parseGraph(graph));
   }
   const graph = sampleGraph();
-  graph.nodes.push(newBlock('transit', 'next', 0, 0));
+  graph.nodes.push(newBlock('remna', 'next', 0, 0));
   graph.edges.push(link('transit', 'next'), link('next', 'transit'));
   assert.throws(() => parseGraph(graph), /цикл/);
 });

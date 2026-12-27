@@ -119,7 +119,7 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
   });
   if (!active.length) return <button type="button" onClick={() => go('connection')}>Выбрать активный вход Xray</button>;
   return active.map(({ profile, inbound }) => <div className="stack" key={profile.uuid + inbound.uuid}>
-    {tab === 'protection' && block.kind === 'entry' && <div className="rw-block">
+    {tab === 'protection' && block.kind === 'remna' && <div className="rw-block">
       <HostFields {...shared} hosts={hostsFor(panel, profile, inbound)} />
     </div>}
     <InboundSettings key={profile.revision} {...{ panel, profile, inbound, tab, open }} />
