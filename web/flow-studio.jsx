@@ -8,9 +8,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './flow.css';
-import { canConnect, fixed, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
+import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, useDialogs } from './ui.jsx';
-import { withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
+import { paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
@@ -113,7 +113,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     }];
   });
   function place(kind, point) {
-    if (!Object.hasOwn(kinds, kind) || fixed(kind)) return;
+    if (!paletteKinds.includes(kind)) return;
     if (graph.nodes.length >= 80) return notify('В схеме уже 80 блоков');
     if (services.includes(kind)) {
       const box = inside(graph, point, raised);
@@ -157,7 +157,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
   return <div className="studio-work">
     <div ref={palette} className="studio-palette">
       <h2>Палитра</h2><p>Сервисы — внутрь VPS</p>
-      {Object.keys(kinds).filter(kind => !fixed(kind) && kind !== 'panel').map(kind =>
+      {paletteKinds.map(kind =>
         <button key={kind} data-help={blockHelp[kind]} draggable onDragStart={e => { e.dataTransfer.setData(mime, kind); e.dataTransfer.effectAllowed = 'copy'; }}
           onClick={() => add(kind)} style={{ '--tint': colors[kind] }}>
           <Icon name={kind} />{kinds[kind]}
@@ -188,7 +188,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
       {!demo && graph.nodes.length === 2 && <div className="studio-hint">
         <strong>Соберите маршрут</strong>
         <p>Добавьте сервер и перетащите внутрь него сервисы.</p>
-        <button onClick={sample}>Открыть схему из видео</button>
+        <button onClick={sample}>Открыть пример схемы</button>
       </div>}
     </div>
   </div>;
@@ -289,7 +289,7 @@ function Editor({ initial, onPending }) {
     </div>
     {error && <p role="alert" className="bad">{error} <button onClick={() => saveFile('flow-backup.json', draft)}>Скачать правки</button></p>}
     <div className="studio-toolbar">
-      <span>{example ? 'Пример из видео · изменения не сохраняются' : 'Черновик · без изменений на серверах'}</span>
+      <span>{example ? 'Пример · изменения не сохраняются' : 'Черновик · без изменений на серверах'}</span>
       <button title="Отменить" aria-label="Отменить" disabled={!past.length} onClick={() => {
         (example ? setExample : setDraft)(past.at(-1)); undo(past.slice(0,-1)); refit();
       }}><Icon name="undo" /></button>

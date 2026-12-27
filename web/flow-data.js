@@ -1,4 +1,7 @@
-import { emptyGraph, kinds, exit, newBlock, parseGraph } from '../shared/flow.js';
+import { emptyGraph, kinds, fixed, exit, newBlock, parseGraph } from '../shared/flow.js';
+
+// Keep legacy exits readable in saved diagrams, but exclude them from new blocks.
+export const paletteKinds = Object.keys(kinds).filter(kind => !fixed(kind) && !exit(kind) && kind !== 'panel');
 
 export const link = (source, target) => ({ source, target, priority: 0, conditions: [] });
 
@@ -7,14 +10,12 @@ export function sampleGraph() {
   const add = (kind, id, name, params) => graph.nodes.push({ ...newBlock(kind, id, 0, 0), name, ...params });
   add('remna', 'entry-a', 'Remnawave Node 01', { servers: ['sample-a'], inbound: 'entry-01' });
   add('remna', 'entry-b', 'Remnawave Node 02', { servers: ['sample-b'], inbound: 'entry-02' });
-  add('warp', 'warp-a', 'WARP-выход 01', { tag: 'warp-01' });
+  add('block', 'ads', 'Блокировка рекламы', {});
   add('remna', 'transit', 'Remnawave Node 03', { inbound: 'transit-in', servers: ['sample-c'] });
-  add('warp', 'warp-b', 'WARP-выход 02', { tag: 'warp-02' });
   for (const suffix of ['a', 'b']) {
-    const entry = 'entry-' + suffix, warp = 'warp-' + suffix;
-    const values = suffix === 'a' ? ['2kgames', '36kr'] : ['aisiku', 'akamai', 'akiko'];
-    graph.edges.push(link('gateway', entry), link(entry, 'transit'), link(warp, 'internet'),
-      { source: entry, target: warp, priority: 100, conditions: [{ type: 'geosite', values }] });
+    const entry = 'entry-' + suffix;
+    graph.edges.push(link('gateway', entry), link(entry, 'transit'),
+      { source: entry, target: 'ads', priority: 100, conditions: [{ type: 'geosite', values: ['category-ads-all'] }] });
   }
   graph.edges.push(link('transit', 'internet'));
   return arrange(graph);

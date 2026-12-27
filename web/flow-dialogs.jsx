@@ -188,7 +188,7 @@ export function PlanDialog({ plan, revision, demo, close, edit }) {
           <div className="studio-summary"><Icon name="check" /> Схема проверена<p>Доступность серверов и содержимое профилей не проверялись.</p></div>
           {endpoints.map((n, i) => <p key={i}>{n.name} · {n.host}:{n.port} · адрес подключения</p>)}
           <h2>Правила Xray</h2>
-          <p>Проверьте теги входов и выходов, базы GeoSite и GeoIP. Транзит и WARP должны быть настроены заранее.</p>
+          <p>Проверьте теги входов и выходов, базы GeoSite и GeoIP. Настройте выходы в профиле Xray заранее.</p>
           {!demo && (error || panel?.error) && <p className="bad">{error || panel.error}</p>}
           {!demo && panel && <p>{panel.connected ? 'Раскройте ноду, чтобы сверить правила с профилем Remnawave.' :
             <>Для переноса правил через API <a href="#/remna">подключите Remnawave</a>.</>}</p>}
