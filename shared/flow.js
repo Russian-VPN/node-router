@@ -68,6 +68,7 @@ function parseNode(raw) {
   if (n.parent !== undefined || decorative(n)) {
     check(services.includes(n.kind) && validTag(n.parent), 'Поместите сервис внутрь сервера');
     node.parent = n.parent;
+    if (n.positioned === true) node.positioned = true;
     if (n.kind === 'haproxy') node.port = 443;
     if (n.kind === 'web') {
       check(['nginx', 'caddy'].includes(n.engine), 'Выберите Nginx или Caddy');
@@ -218,7 +219,10 @@ export function parseGraph(graph) {
     if (visited.has(id)) return;
     check(!pending.has(id), 'Связь создаёт цикл');
     pending.add(id);
-    children.get(id).forEach(visit);
+    // Internal service arrows are descriptive and may point both ways.
+    for (const next of children.get(id)) {
+      if (!localLink(index.get(id), index.get(next))) visit(next);
+    }
     pending.delete(id);
     visited.add(id);
   }

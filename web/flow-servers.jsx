@@ -14,7 +14,7 @@ export function ServerNode({ data }) {
   const serviceCount = new Intl.PluralRules('ru').select(count);
   const unit = { one: 'сервис', few: 'сервиса', many: 'сервисов' }[serviceCount];
   return <div className={data.raised ? 'vps-box vps-raised' : 'vps-box'}>
-    <Handle type="target" position={Position.Left} style={{top: node.collapsed || !count ? '50%' : 113 + (count-1)*45}} />
+    <Handle type="target" position={Position.Left} />
     <div className="vps-head">
       <button className="vps-toggle" aria-expanded={!node.collapsed} onClick={toggle}>
         <Icon name="server" />
@@ -24,13 +24,7 @@ export function ServerNode({ data }) {
       <button className="nodrag vps-settings" aria-label={'Настройки сервера ' + node.name}
         title="Настройки сервера" onClick={edit}>⚙</button>
     </div>
-    {!node.collapsed && <>
-      {!!count && <div className="vps-bus" style={{height: (count - 1) * 90 + 1}} />}
-      {children.map((child, index) => <div className="vps-port" key={child.id} style={{top: 113 + index * 90}}>
-        <span className={children.some(n => n.id !== child.id && n.port === child.port) ? 'bad' : ''}>:{child.port}</span>
-      </div>)}
-      <button className="nodrag vps-add" onClick={add}>＋ Добавить сервис</button>
-    </>}
+    {!node.collapsed && <button className="nodrag vps-add" onClick={add}>＋ Добавить сервис</button>}
     <Handle type="source" position={Position.Right} isConnectable={false} style={{visibility: node.collapsed ? 'visible' : 'hidden'}} />
   </div>;
 }

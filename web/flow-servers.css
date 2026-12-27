@@ -1,4 +1,4 @@
-.vps-box { width:100%; height:100%; position:relative; border:1px solid #50718f; border-radius:18px; background:#142336eb; color:#e6edff }
+.vps-box { width:100%; height:100%; position:relative; border:1px solid #50718f; border-radius:18px; background:#142336; color:#e6edff }
 .selected .vps-box { border-color:#9ec8ef }
 .vps-head { display:flex; align-items:center; height:76px; padding-right:12px }
 .vps-head .icon { color:#91c7ff; width:25px; height:25px; flex:none }
@@ -12,9 +12,8 @@
 .studio .vps-head .vps-settings:hover,.vps-toggle:hover b { background:#355776 }
 .studio .vps-add { position:absolute; bottom:10px; left:15px; width:calc(100% - 30px); background:#192e43; color:#b9d6f2; border:1px dashed #425f7b }
 .vps-box .react-flow__handle { z-index:3; width:16px; height:16px; background:#91c7ff; border:3px solid #142336 }
-.vps-port { position:absolute; left:20px; width:82px; border-top:1px dashed #698aa6; pointer-events:none }
-.vps-port span { position:absolute; top:-11px; left:10px; background:#142336; padding:3px 5px; font:12px monospace }
-.vps-bus { pointer-events:none; position:absolute; top:113px; left:19px; border-left:1px solid #698aa6 }
-.vps-bus::before { content:""; position:absolute; right:0; top:50%; width:20px; border-top:1px solid #698aa6 }
+.studio-node .service-port { position:absolute; z-index:1; top:-11px; left:14px; color:var(--tint); background:#101c2a; border:1px solid #39506a; border-radius:6px; padding:2px 7px; font:12px/1.3 monospace; pointer-events:none }
+.studio-node .service-port.bad { color:#ff9a9a; border-color:#aa4c57 }
+.vps-box:has(.vps-add)::before { content:""; position:absolute; inset:75px 12px 56px; border-radius:12px; background:radial-gradient(#334961 1px,transparent 1px) 0 0/16px 16px,#101c2a; pointer-events:none }
 .studio .react-flow__node-server { border:none; padding:0; background:none }
-.vps-box.vps-raised { background:#142336; box-shadow:0 14px 32px #050c1970; border-color:#91c7ff }
+.vps-box.vps-raised { box-shadow:0 14px 32px #050c1970; border-color:#91c7ff }

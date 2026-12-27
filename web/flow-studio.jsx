@@ -1,11 +1,11 @@
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
-import { groupAssigned, inside, setCollapsed, width, height, serviceBlock, arrangeServers } from './flow-servers.js';
-import { members, services, visualLink, decorative } from '../shared/flow-servers.js';
+import { groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
+import { members, services, localLink, visualLink, decorative } from '../shared/flow-servers.js';
 import { DnsDialog, checkDns } from './flow-dns.jsx';
 import { dnsStatus } from '../shared/flow-dns.js';
 import { blockHelp, usePaletteHelp } from './flow-help.js';
 import { useEffect, useRef, useState } from 'react';
-import { Background, Controls, Handle, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
+import { Background, BaseEdge, Controls, getSmoothStepPath, Handle, MarkerType, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
@@ -29,6 +29,7 @@ function StudioNode({ data }) {
   const status = node.kind === 'dns' && dnsStatus(node.ip, data.records);
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
+    {node.parent && <span className={'service-port' + (data.conflict ? ' bad' : '')}>:{node.port}</span>}
     <button type="button" className={node.parent ? "service-edit" : undefined} onClick={edit}>
       <i><Icon name={node.kind} /></i><span><strong>{status && <b className={'dns-dot ' + status[0]} aria-label={status[1]}>● </b>}{node.name}</strong><small>{note}</small>
         {data.address && <RemoteStatus address={data.address} tag={node.inbound} remnaId={node.remnaId} />}</span>
@@ -39,6 +40,17 @@ function StudioNode({ data }) {
   </div>;
 }
 const nodeTypes = { studio: StudioNode, server: ServerNode };
+
+// On a return path in the same row, route below both cards rather than
+// through the service names and controls.
+function ServiceEdge({ id, sourceX, sourceY, targetX, targetY, style, markerEnd, interactionWidth }) {
+  const reverse = targetX < sourceX && Math.abs(sourceY - targetY) < 110;
+  const [path] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY,
+    sourcePosition: Position.Right, targetPosition: Position.Left, offset: 16,
+    centerY: reverse ? Math.max(sourceY, targetY) + 53 : undefined });
+  return <BaseEdge id={id} path={path} style={style} markerEnd={markerEnd} interactionWidth={interactionWidth} />;
+}
+const edgeTypes = { service: ServiceEdge };
 
 function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, sample, fitKey }) {
   const palette = usePaletteHelp();
@@ -59,7 +71,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
         const children = members(graph, node.id);
         const active = raised === node.id && !node.collapsed;
         return { zIndex: active ? 1100 : 0, id: node.id, type: 'server', position: { x: node.x, y: node.y },
-          style: { width, height: height(node, children.length) },
+          style: serverSize(node, children),
           data: { node, raised: active, children, host: servers.find(s => s.id === node.serverId)?.host,
             edit: () => open({ block: node }), add: () => open({ picker: { box: node } }),
             toggle: () => {
@@ -81,10 +93,12 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
       const parent = get(node.parent);
       if (parent) note = node.engine ? (node.engine === 'nginx' ? 'Nginx' : 'Caddy') :
         node.servers ? 'Xray · ' + node.inbound : node.kind === 'panel' ? 'Только на схеме' : note;
-      const slot = parent && members(graph, parent.id).indexOf(node);
-      return { id: node.id, type: 'studio', position: parent ? { x: 102, y: 76 + slot * 90 } : { x: node.x, y: node.y },
-        ...(parent && { parentId: parent.id, zIndex: raised === parent.id ? 1102 : 1, draggable: false, hidden: parent.collapsed, selectable: false }),
-        data: { node, note, address, records: dns[node.domain], edit: () => open({ block: node }),
+      const siblings = parent && members(graph, parent.id);
+      return { id: node.id, type: 'studio', position: { x: node.x, y: node.y },
+        ...(parent && { parentId: parent.id, zIndex: raised === parent.id ? 1102 : 1, draggable: true, extent: serviceExtent(parent, siblings),
+          hidden: parent.collapsed, selectable: false }),
+        data: { node, note, address, conflict: siblings?.some(n => n.id !== node.id && n.port === node.port),
+          records: dns[node.domain], edit: () => open({ block: node }),
           remove: async () => {
             if (await ask(removalMessage(graph, node), 'Убрать приложение')) update(removeBlock(graph, node.id));
           } } };
@@ -96,7 +110,6 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
   }, [fitKey]);
   function move(changes) {
     const next = graph.nodes.map(node => {
-      if (node.parent) return node;
       const change = changes.find(n => n.id === node.id);
       return change ? { ...node, x: Math.round(change.position.x), y: Math.round(change.position.y) } : node;
     });
@@ -108,10 +121,13 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     const source = visible(from), target = visible(to);
     if (source === target) return [];
     const visual = visualLink(from, to);
+    const local = localLink(from, to);
     return [{
-      id: edge.source + ':' + edge.target, ...edge, source, target, data: { original: edge }, animated: !visual, zIndex: visual ? (raised && from.parent === raised ? 1103 : 3) : 1, interactionWidth: 26,
-      style: { strokeDasharray: visual ? '4 6' : undefined, stroke: edge.priority ? colors.warp : '#8faac9', strokeWidth: 2 },
-      label: visual ? 'Только на схеме' : edge.sni ? edge.sni + ' → :' + edge.port : edge.port ? ':' + edge.port : edge.endpoints?.length
+      id: edge.source + ':' + edge.target, ...edge, source, target, data: { original: edge }, animated: !visual,
+      zIndex: from.parent ? 0 : 1, interactionWidth: local ? 16 : 26,
+      ...(local && { type: 'service', selectable: false, markerEnd: { type: MarkerType.ArrowClosed, color: '#85d9de' } }),
+      style: { strokeDasharray: visual ? '4 6' : undefined, stroke: local ? '#85d9de' : edge.priority ? colors.warp : '#8faac9', strokeWidth: 2 },
+      label: local ? '' : visual ? 'Только на схеме' : edge.sni ? edge.sni + ' → :' + edge.port : edge.port ? ':' + edge.port : edge.endpoints?.length
       ? edge.endpoints[0].host + ':' + edge.endpoints[0].port + (edge.endpoints.length > 1 ? ' +' + (edge.endpoints.length - 1) : '')
       : edge.priority ? '#' + edge.priority : '', labelStyle: { fill: '#dcc6ff', fontSize: 12 },
       labelBgStyle: { fill: '#35274c' }, labelBgBorderRadius: 5,
@@ -122,7 +138,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     if (graph.nodes.length >= 80) return notify('В схеме уже 80 блоков');
     if (services.includes(kind)) {
       const box = inside(graph, point, raised);
-      if (box) return open({ block: serviceBlock(graph, box, kind) });
+      if (box) return open({ block: serviceBlock(graph, box, kind, point) });
       return open({ picker: { kind } });
     }
     const same = graph.nodes.filter(n => n.kind === kind);
@@ -139,7 +155,11 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     if (services.includes(kind)) return open({ picker: { kind } });
     const x = kind === 'server' ? 390 : front(kind) ? 225 : 615;
     let y = 0;
-    while (graph.nodes.some(n => !n.parent && Math.abs(n.x - x) < 365 && Math.abs(n.y - y) < (n.kind === 'server' ? height(n, members(graph,n.id).length) + 25 : 150))) y += 128;
+    while (graph.nodes.some(n => {
+      if (n.parent) return false;
+      const size = n.kind === 'server' ? serverSize(n, members(graph, n.id)) : { width: 218, height: 74 };
+      return n.x < x + 365 && n.x + size.width + 20 > x && n.y < y + 150 && n.y + size.height + 25 > y;
+    })) y += 128;
     place(kind, { x: x + 105, y: y + 35 });
   }
   function connect({ source, target }) {
@@ -149,9 +169,9 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     if (!canConnect(get(source), get(target)))
       return notify('Эти блоки нельзя соединить в таком направлении.');
     const edge = link(source, target);
-    if (source === 'gateway' || visualLink(get(source), get(target)) ||
-        (get(source).kind === 'haproxy' && ['server','dns'].includes(get(target).kind))) return open({ edge });
-    if (router(get(source).kind)) {
+    const from = get(source), to = get(target);
+    if (source === 'gateway' || (from.kind === 'haproxy' && ['server','dns'].includes(to.kind))) return open({ edge });
+    if (!localLink(from, to) && router(from.kind)) {
       if (graph.edges.some(e => e.source === source && !e.priority && !visualLink(get(source),get(e.target)))) edge.priority = 100;
       open({ edge });
     } else {
@@ -169,7 +189,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
         </button>)}
     </div>
     <div className="studio-canvas" ref={canvas}>
-      <ReactFlow colorMode="dark" nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+      <ReactFlow colorMode="dark" nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes}
         onInit={flow => { instance.current = flow; }}
         onNodesChange={changes => {
           onNodesChange(changes);
@@ -328,7 +348,7 @@ function Editor({ initial, onPending }) {
 export function FlowStudio({ onPending }) {
   const [initial, load] = useState(null);
   const [error, fail] = useState('');
-  const reload = () => api('/flow').then(data => load({ ...data, graph: withCurrentNames(data.graph) })).catch(e => fail(e.message));
+  const reload = () => api('/flow').then(data => load({ ...data, graph: positionServices(withCurrentNames(data.graph)) })).catch(e => fail(e.message));
   useEffect(() => { void reload(); }, []);
   if (!initial) return error ? <p role="alert">{error} <button onClick={reload}>Повторить</button></p> : <p>Загрузка схемы…</p>;
   return <Editor initial={initial} onPending={onPending} />;

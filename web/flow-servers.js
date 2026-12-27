@@ -1,19 +1,72 @@
 import { members } from '../shared/flow-servers.js';
 import { newBlock, parseGraph, router } from '../shared/flow.js';
 
-export const width = 348;
-export const height = (box, count) => box.collapsed ? 80 : 130 + count * 90;
+const card = { width: 218, height: 74 };
+const left = 28, top = 96, footer = 68;
+const column = 310, row = 124;
+const compactWidth = 348, fullWidth = 604;
+
+// Keep coordinates local to the VPS. The header, footer and connection
+// handles stay accessible even when a service is dragged to an edge.
+export function serverSize(box, items) {
+  if (box.collapsed) return { width: compactWidth, height: 80 };
+  if (!items.length) return { width: compactWidth, height: 134 };
+  const wide = items.length > 1 || items.some(n => n.x + card.width + left > compactWidth);
+  const bottom = Math.max(...items.map(n => n.y + card.height + footer));
+  return { width: wide ? fullWidth : compactWidth,
+    height: Math.max(bottom, wide ? 376 + Math.max(0, Math.ceil(items.length / 2) - 2) * row : 290) };
+}
+
+export function serviceExtent(box, items) {
+  const { width, height } = serverSize({ ...box, collapsed: false }, items);
+  return [[left, top], [width - left, height - footer]];
+}
+
+function freePosition(items, preferred) {
+  const free = ({ x, y }) => items.every(n =>
+    Math.abs(n.x - x) >= card.width + 24 || Math.abs(n.y - y) >= card.height + 32);
+  if (preferred && free(preferred)) return preferred;
+  for (let slot = 0; ; slot++) {
+    const point = { x: 38 + slot % 2 * column, y: top + Math.floor(slot / 2) * row };
+    if (free(point)) return point;
+  }
+}
+
+// Prior versions stored unused canvas coordinates on grouped services.
+export function positionServices(graph) {
+  const placed = graph.nodes.filter(n => n.parent && n.positioned && n.x >= left &&
+    n.x <= fullWidth - left - card.width && n.y >= top && n.y <= 20000);
+  const nodes = graph.nodes.map(n => {
+    if (!n.parent || placed.includes(n)) return n;
+    const next = { ...n, ...freePosition(placed.filter(item => item.parent === n.parent)), positioned: true };
+    placed.push(next);
+    return next;
+  });
+  return { ...graph, nodes };
+}
 
 export function inside(graph, point, raised) {
-  const contains = box => box.kind === 'server' && point.x >= box.x && point.x <= box.x + width &&
-    point.y >= box.y && point.y <= box.y + height(box, members(graph, box.id).length);
+  const contains = box => {
+    if (box.kind !== 'server') return false;
+    const { width, height } = serverSize(box, members(graph, box.id));
+    return point.x >= box.x && point.x <= box.x + width && point.y >= box.y && point.y <= box.y + height;
+  };
   return graph.nodes.find(n => n.id === raised && contains(n)) || graph.nodes.find(contains);
 }
 
-export function serviceBlock(graph, box, kind) {
+export function serviceBlock(graph, box, kind, point) {
   const block = newBlock(kind, crypto.randomUUID(), 0, 0);
   block.parent = box.id;
   const used = members(graph, box.id);
+  let preferred;
+  if (point && !box.collapsed && used.length) {
+    const { width, height } = serverSize(box, used);
+    preferred = {
+      x: Math.max(left, Math.min(width - left - card.width, Math.round(point.x - box.x - card.width / 2))),
+      y: Math.max(top, Math.min(height - footer - card.height, Math.round(point.y - box.y - card.height / 2))),
+    };
+  }
+  Object.assign(block, freePosition(used, preferred), { positioned: true });
   if (kind === 'haproxy') block.port = 443;
   if (router(kind)) {
     block.servers = [box.serverId];
@@ -47,19 +100,19 @@ export function arrangeServers(graph) {
     }
   }
   ranks.set('internet', 1 + Math.max(1, ...ranks.values()));
-  const size = n => n.kind === 'server' ? height(n, members(graph, n.id).length) : 74;
+  const size = n => n.kind === 'server' ? serverSize(n, members(graph, n.id)) : card;
   const rank = n => ranks.get(n.id) ?? 1;
   const offsets = [0];
   for (let i = 0; i < ranks.get('internet'); i++) {
     const column = roots.filter(n => rank(n) === i);
-    const wide = column.some(n => n.kind === 'server');
+    const width = Math.max(card.width, ...column.map(n => size(n).width));
     const labels = graph.edges.some(e => e.sni && column.some(n => n.id === owner.get(e.source)));
-    offsets.push(offsets[i] + (wide ? width : 218) + (labels ? 188 : 74));
+    offsets.push(offsets[i] + width + (labels ? 188 : 74));
   }
   return { ...graph, nodes: graph.nodes.map(n => {
     if (n.parent) return n;
     const column = roots.filter(other => rank(other) === rank(n));
-    const total = list => list.reduce((sum, item) => sum + size(item) + 60, 0);
+    const total = list => list.reduce((sum, item) => sum + size(item).height + 60, 0);
     return { ...n, x: offsets[rank(n)], y: Math.round(total(column.slice(0, column.indexOf(n))) - total(column) / 2) };
   }) };
 }
@@ -100,5 +153,5 @@ export function groupAssigned(graph, servers) {
     if (from.kind === 'haproxy') route.sni = to.sni;
     return route;
   });
-  return arrangeServers(parseGraph({ nodes, edges }));
+  return arrangeServers(positionServices(parseGraph({ nodes, edges })));
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
 import { link, removalMessage, removeBlock } from '../web/flow-data.js';
-import { arrangeServers, groupAssigned, inside, setCollapsed, removeServer } from '../web/flow-servers.js';
+import { arrangeServers, groupAssigned, inside, setCollapsed, removeServer, positionServices, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
 import { blockTabs } from '../web/flow-block.js';
 
 const servers = [{ id: 'a', host: '192.0.2.10' }, { id: 'b', host: '192.0.2.20' }];
@@ -157,4 +157,47 @@ test('removing a service preserves its VPS, siblings and server-level routes', (
   assert.deepEqual(next.nodes, graph.nodes.filter(n => n.id !== ha.id));
   assert.deepEqual(next.edges, graph.edges.filter(e => e.source !== ha.id && e.target !== ha.id));
   assert.ok(graph.nodes.includes(ha));
+});
+
+test('service positions survive a round trip, server movement, collapse, arrangement and sibling removal', () => {
+  const graph = positionServices(example());
+  const box = graph.nodes.find(n => n.id === 'one');
+  const items = graph.nodes.filter(n => n.parent === box.id);
+  assert.equal(new Set(items.map(n => n.x + ',' + n.y)).size, items.length);
+  const web = items.find(n => n.id === 'web');
+  Object.assign(web, { x: 319, y: 203 });
+  box.x -= 800;
+  box.y += 230;
+  const next = positionServices(parseGraph(setCollapsed(removeBlock(graph, 'panel'), box.id, true)));
+  const arranged = arrangeServers(setCollapsed(next, box.id, false));
+  assert.deepEqual(arranged.nodes.find(n => n.id === 'web'), web);
+  assert.deepEqual(positionServices(arranged), arranged);
+});
+
+test('palette drops use server coordinates and avoid placing new services over existing apps', () => {
+  const graph = positionServices(example());
+  const box = graph.nodes.find(n => n.id === 'one');
+  box.x = -410;
+  box.y = 210;
+  const block = serviceBlock(graph, box, 'web', { x: box.x + 440, y: box.y + 261 });
+  assert.deepEqual([block.x, block.y], [331,224]);
+  graph.nodes.push(block);
+  const extra = serviceBlock(graph, box, 'web', { x: box.x + 440, y: box.y + 261 });
+  const items = [...graph.nodes.filter(n => n.parent === box.id), extra];
+  const size = serverSize(box, items);
+  const [[x,y],[right,bottom]] = serviceExtent(box, items);
+  assert.ok(extra.y > block.y);
+  assert.ok(extra.x >= x && extra.y >= y && extra.x + 218 <= right && extra.y + 74 <= bottom);
+  assert.ok(right < size.width && bottom < size.height);
+});
+
+test('opposite web and Remnawave arrows stay visual and reject duplicates and self-links', () => {
+  const graph = example();
+  graph.nodes.push({ ...newBlock('web', 'nginx', 0, 0), parent:'two', port:80 });
+  const before = planRouting(parseGraph(graph), servers);
+  graph.edges.push(link('nginx','xray'), link('xray','nginx'));
+  const edited = parseGraph(graph);
+  assert.deepEqual(planRouting(edited, servers), before);
+  for (const edge of [link('nginx','xray'), link('xray','xray')])
+    assert.throws(() => parseGraph({ ...graph, edges: graph.edges.concat(edge) }));
 });
