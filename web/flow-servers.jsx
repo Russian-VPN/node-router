@@ -4,7 +4,7 @@ import { kinds } from '../shared/flow.js';
 import { services, members } from '../shared/flow-servers.js';
 import { Action, Form, Modal, useDialogs } from './ui.jsx';
 import { Icon } from './flow-icons.jsx';
-import { replaceBlock, removeBlock } from './flow-data.js';
+import { replaceBlock, removalMessage, removeBlock } from './flow-data.js';
 import { removeServer, serviceBlock } from './flow-servers.js';
 import './flow-servers.css';
 
@@ -75,7 +75,7 @@ export function ServerDialog({ block, graph, servers, update, close }) {
         'Изменения сохраняются только на схеме.'}</small>
       <div className="row actions">
         {edit && <Action className="danger" onClick={async () => {
-          if (await ask(box ? 'Удалить со схемы сервер, все его сервисы и связи? Запись в реестре останется.' : 'Удалить со схемы сервис и его связи?'))
+          if (await ask(box ? 'Удалить со схемы сервер, все его сервисы и связи? Запись в реестре останется.' : removalMessage(graph, block)))
             update((box ? removeServer : removeBlock)(graph, value.id));
         }}>Удалить</Action>}
         <button type="button" onClick={close}>Отмена</button><button className="primary">Готово</button>

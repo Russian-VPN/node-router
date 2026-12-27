@@ -3,7 +3,7 @@ import { incomingLinks, matches } from './flow-remnawave.js';
 import { useEffect, useId, useState } from 'react';
 import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
 import { Action, Modal, useDialogs } from './ui.jsx';
-import { removeBlock } from './flow-data.js';
+import { removalMessage, removeBlock } from './flow-data.js';
 import { Icon } from './flow-icons.jsx';
 import { RemoteEditor, useFlowPanel } from './remnawave.jsx';
 import { blockBindings, chooseNode } from './flow-remnawave.js';
@@ -230,7 +230,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
       </div>
       <div className="actions fb-footer">
         {edit && !fixed(node.kind) && <Action className="danger" onClick={async () => {
-          if (await ask('Убрать блок и все его связи со схемы? Сервер останется в реестре.')) update(removeBlock(graph, node.id));
+          if (await ask(removalMessage(graph, block))) update(removeBlock(graph, node.id));
         }}>Удалить</Action>}
         <button type="button" onClick={close}>Отмена</button>
         <button type="button" className="primary" disabled={!result.next} onClick={() => update(result.next)}>Готово</button>

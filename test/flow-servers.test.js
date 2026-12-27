@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
-import { link } from '../web/flow-data.js';
+import { link, removalMessage, removeBlock } from '../web/flow-data.js';
 import { arrangeServers, groupAssigned, inside, setCollapsed, removeServer } from '../web/flow-servers.js';
 import { blockTabs } from '../web/flow-block.js';
 
@@ -144,4 +144,17 @@ test('old node roles load as Remnawave Node without changing customized tags or 
   assert.deepEqual(nodes.map(n => n.name), ['Remnawave Node','Berlin']);
   assert.equal(nodes[0].inbound, 'client-in');
   assert.equal(nodes[1].tag, 'to-de');
+});
+
+test('removing a service preserves its VPS, siblings and server-level routes', () => {
+  const graph = example();
+  graph.edges.push(link('web','ha'));
+  const ha = graph.nodes.find(n => n.id === 'ha');
+  const message = removalMessage(graph, ha);
+  assert.ok(message.includes('Веб-сервер → HAProxy'));
+  assert.ok(message.includes('HAProxy → node.example.org'));
+  const next = parseGraph(removeBlock(graph, ha.id));
+  assert.deepEqual(next.nodes, graph.nodes.filter(n => n.id !== ha.id));
+  assert.deepEqual(next.edges, graph.edges.filter(e => e.source !== ha.id && e.target !== ha.id));
+  assert.ok(graph.nodes.includes(ha));
 });

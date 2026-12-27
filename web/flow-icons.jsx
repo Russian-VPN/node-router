@@ -1,4 +1,5 @@
 const shapes = {
+  trash: 'M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
   dns: 'M12 3a3 3 0 1 0 .01 0 M5 15a3 3 0 1 0 .01 0 M19 15a3 3 0 1 0 .01 0 M12 9v3H5v3m14 0v-3h-7',
   server: 'M3 3h18v7H3z M3 14h18v7H3z M6 6h2 M6 17h2 M16 6h2 M16 17h2',
   web: 'M2 4h20v16H2z M2 9h20 M5 6.5h1 M9 6.5h1 M9 12l-3 3 3 3 M15 12l3 3-3 3',

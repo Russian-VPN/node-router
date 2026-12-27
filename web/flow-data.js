@@ -57,6 +57,19 @@ export function replaceBlock(graph, node) {
   return parseGraph({ nodes, edges });
 }
 
+export function removalMessage(graph, node) {
+  if (!node.parent) return 'Убрать блок и все его связи со схемы? Сервер останется в реестре.';
+  const name = id => graph.nodes.find(n => n.id === id).name;
+  const links = graph.edges.filter(e => e.source === node.id || e.target === node.id)
+    .map(e => name(e.source) + ' → ' + name(e.target));
+  const messages = ['Убрать «' + name(node.id) + '» из «' + name(node.parent) + '» на схеме?'];
+  if (links.length) messages.push('Также удалятся связи (' + links.length + ') — ' + links.slice(0, 5).join(', ') + (links.length > 5 ? '…' : '.'));
+  if (graph.edges.some(e => e.target === node.parent && e.port === node.port))
+    messages.push('Проверьте оставшиеся подключения к порту ' + node.port + ' сервера.');
+  messages.push('На самом сервере приложение останется.');
+  return messages.join(' ');
+}
+
 export function removeBlock(graph, id) {
   return { nodes: graph.nodes.filter(n => n.id !== id), edges: graph.edges.filter(e => e.target !== id && e.source !== id) };
 }

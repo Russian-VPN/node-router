@@ -10,7 +10,7 @@ import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, useDialogs } from './ui.jsx';
-import { paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
+import { removalMessage, removeBlock, paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
@@ -29,10 +29,12 @@ function StudioNode({ data }) {
   const status = node.kind === 'dns' && dnsStatus(node.ip, data.records);
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
-    <button type="button" onClick={edit}>
+    <button type="button" className={node.parent ? "service-edit" : undefined} onClick={edit}>
       <i><Icon name={node.kind} /></i><span><strong>{status && <b className={'dns-dot ' + status[0]} aria-label={status[1]}>● </b>}{node.name}</strong><small>{note}</small>
         {data.address && <RemoteStatus address={data.address} tag={node.inbound} remnaId={node.remnaId} />}</span>
     </button>
+    {node.parent && <Action className="nodrag service-remove" title="Убрать со схемы"
+      aria-label={'Убрать со схемы ' + node.name} onClick={data.remove}><Icon name="trash" /></Action>}
     {!['internet','block'].includes(node.kind) && <Handle type="source" position={Position.Right} />}
   </div>;
 }
@@ -47,7 +49,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     observer.observe(canvas.current);
     return () => observer.disconnect();
   }, []);
-  const { notify } = useDialogs();
+  const { ask, notify } = useDialogs();
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const get = id => graph.nodes.find(n => n.id === id);
   useEffect(() => {
@@ -82,7 +84,10 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
       const slot = parent && members(graph, parent.id).indexOf(node);
       return { id: node.id, type: 'studio', position: parent ? { x: 102, y: 76 + slot * 90 } : { x: node.x, y: node.y },
         ...(parent && { parentId: parent.id, zIndex: raised === parent.id ? 1102 : 1, draggable: false, hidden: parent.collapsed, selectable: false }),
-        data: { node, note, address, records: dns[node.domain], edit: () => open({ block: node }) } };
+        data: { node, note, address, records: dns[node.domain], edit: () => open({ block: node }),
+          remove: async () => {
+            if (await ask(removalMessage(graph, node), 'Убрать приложение')) update(removeBlock(graph, node.id));
+          } } };
     }));
   }, [graph, servers, dns, raised]);
   useEffect(() => {
