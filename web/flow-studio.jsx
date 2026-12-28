@@ -1,5 +1,5 @@
 import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
-import { haproxyReader, expandedProxies } from './flow-haproxy.js';
+import { configReader, expandedProxies } from './flow-haproxy.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
 import { visibleConnections, groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
 import { members, services, localLink, visualLink, decorative, withServerNames } from '../shared/flow-servers.js';
@@ -272,8 +272,14 @@ function Editor({ initial, onPending }) {
       clearInterval(timer);
     };
   }, []);
-  const [configs] = useState(() => haproxyReader(id => api('/servers/' + enc(id) + '/haproxy-config')));
-  useEffect(() => configs.clear, [configs]);
+  const [configs] = useState(() => ({
+    haproxy: configReader(id => api('/servers/' + enc(id) + '/haproxy-config')),
+    nginx: configReader(id => api('/servers/' + enc(id) + '/nginx-config')),
+  }));
+  useEffect(() => () => {
+    configs.haproxy.clear();
+    configs.nginx.clear();
+  }, [configs]);
   const proxies = example ? '' : expandedProxies(graph, servers).join(',');
   useEffect(() => {
     if (!proxies) return;
@@ -283,7 +289,7 @@ function Editor({ initial, onPending }) {
     async function preload() {
       for (const id of proxies.split(',')) {
         if (!active) break;
-        await configs.read(id).catch(() => {});
+        await configs.haproxy.read(id).catch(() => {});
       }
     }
     void preload();

@@ -82,6 +82,7 @@ export function inventoryRoutes(api) {
   });
   api.post('/servers/:id/refresh', async (req, res) => res.json(await run('refresh', req.params.id)));
   api.get('/servers/:id/haproxy-config', async (req, res) => res.json(await run('haproxy_config', req.params.id)));
+  api.get('/servers/:id/nginx-config', async (req, res) => res.json(await run('nginx_config', req.params.id)));
   api.get('/servers/:id/metrics', async (req, res) => res.json(await run('metrics', req.params.id)));
 }
 

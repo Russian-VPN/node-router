@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { expandedProxies, haproxyReader } from '../web/flow-haproxy.js';
+import { expandedProxies, configReader } from '../web/flow-haproxy.js';
 
 test('only expanded HAProxy boxes with inventory SSH can preload', () => {
   const boxes = ['first','second','third','other','missing'].map((id, i) => ({
@@ -14,7 +14,7 @@ test('only expanded HAProxy boxes with inventory SSH can preload', () => {
 test('HAProxy preload, open and refresh share a request without mixing servers or retaining failures', async t => {
   let now = 0;
   const calls = [];
-  const configs = haproxyReader(id => new Promise((resolve, reject) => calls.push({id, resolve, reject})), () => now);
+  const configs = configReader(id => new Promise((resolve, reject) => calls.push({id, resolve, reject})), () => now);
   t.after(() => configs.clear());
   const first = configs.read('a');
   assert.equal(configs.read('a'), first);

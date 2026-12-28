@@ -1,6 +1,6 @@
 // One reader per editor. Share preloads with the dialog, never persist file
 // contents in the graph, HTTP cache or browser storage.
-export function haproxyReader(fetchFile, now = Date.now) {
+export function configReader(fetchFile, now = Date.now) {
   const entries = new Map();
   const fresh = 30_000, lifetime = 120_000;
 

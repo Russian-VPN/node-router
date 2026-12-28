@@ -43,7 +43,8 @@ export function ServicePicker({ graph, box: selected, kind, open, close }) {
   </Modal>;
 }
 
-function HaproxyConfig({ serverId, configs }) {
+function ServerConfig({ serverId, configs, haproxy }) {
+  const service = haproxy ? 'HAProxy' : 'Nginx';
   const [result, setResult] = useState(() => configs.peek(serverId));
   const [loading, setLoading] = useState(true);
   const [error, fail] = useState('');
@@ -58,14 +59,14 @@ function HaproxyConfig({ serverId, configs }) {
     return () => { active = false; };
   }, [serverId, request, configs]);
   const file = result?.files.find(f => f.path === path) || result?.files[0];
-  return <section className="ha-config" aria-label="Конфигурация HAProxy">
+  return <section className="ha-config" aria-label={'Конфигурация ' + service}>
     <div className="row between">
       <strong>Конфигурация на сервере</strong>
       <button type="button" disabled={loading} onClick={() => {
         setLoading(true); fail(''); refresh(n => n + 1);
       }}>{loading && file ? 'Обновляем…' : 'Обновить'}</button>
     </div>
-    {loading && !file && <p role="status">Читаем haproxy.cfg по SSH…</p>}
+    {loading && !file && <p role="status">Читаем конфигурацию {service} по SSH…</p>}
     {error && <p role="alert" className="bad">{error}</p>}
     {file && <>
       <div className="ha-file">
@@ -74,8 +75,8 @@ function HaproxyConfig({ serverId, configs }) {
         </select> : <code>{file.path}</code>}
         <small>Только чтение · {new Date(result.readAt).toLocaleTimeString('ru-RU')}</small>
       </div>
-      {file.content ? <pre key={file.path} tabIndex={0} aria-label="Содержимое haproxy.cfg">{
-        file.content.length > 65536 ? file.content : file.content
+      {file.content ? <pre key={file.path} tabIndex={0} aria-label={'Содержимое ' + file.path.split('/').at(-1)}>{
+        !haproxy || file.content.length > 65536 ? file.content : file.content
           .split(/^((?:global|defaults|frontend|backend|listen|resolvers|userlist|peers|cache|program|mailers|ring|log-forward)\b.*)$/m)
           .map((text, i) => i % 2 ? <strong key={i}>{text}</strong> : text)
       }</pre> : <p>Файл пуст.</p>}
@@ -109,9 +110,10 @@ export function ServerDialog({ block, graph, servers, update, close, demo, confi
     </Modal>;
   }
   const haproxy = value.kind === 'haproxy';
+  const viewer = haproxy ? 'haproxy' : value.kind === 'web' && value.engine === 'nginx' ? 'nginx' : null;
   const server = servers.find(s => s.id === parent?.serverId);
-  return <Modal title={kinds[value.kind]} wide={haproxy} close={close}>
-    <Form className={haproxy ? 'stack ha-form' : undefined} onSave={() => {
+  return <Modal title={kinds[value.kind]} wide={!!viewer} close={close}>
+    <Form className={viewer ? 'stack ha-form' : undefined} onSave={() => {
       if (edit && value === block) return close();
       update(replaceBlock(graph, value));
     }}>
@@ -121,7 +123,7 @@ export function ServerDialog({ block, graph, servers, update, close, demo, confi
           {available.map(s => <option key={s.id} value={s.id}>{s.name && s.name !== s.host ? s.name + ' · ' : ''}{s.host}</option>)}</select></label>
         {!available.length && <p>Добавьте сервер в разделе «Серверы» или выберите уже размещённый на схеме.</p>}
       </> : <small>Сервер · {parent?.name}</small>}
-      {!box && <div className={haproxy ? 'cols' : 'stack'}>
+      {!box && <div className={viewer ? 'cols' : 'stack'}>
         <label>Название<input required maxLength={64} value={value.name} onChange={e => set({ ...value, name: e.target.value })}/></label>
         {value.kind === 'web' && <label>Программа<select value={value.engine} onChange={e => set({ ...value, engine: e.target.value })}>
           <option value="nginx">Nginx</option><option value="caddy">Caddy</option></select></label>}
@@ -129,9 +131,9 @@ export function ServerDialog({ block, graph, servers, update, close, demo, confi
           onChange={e => set({ ...value, port: Number(e.target.value) })} /></label>
       </div>}
       {conflict && <p className="fb-warn">Этот порт также указан у «{conflict.name}».</p>}
-      {haproxy && (demo || !server || server.legacy
-        ? <small>{demo ? 'В примере нет доступа к файлам сервера.' : 'Для просмотра haproxy.cfg нужен сервер с SSH-подключением в реестре.'}</small>
-        : <HaproxyConfig configs={configs} key={server.id} serverId={server.id} />)}
+      {viewer && (demo || !server || server.legacy
+        ? <small>{demo ? 'В примере нет доступа к файлам сервера.' : 'Для просмотра конфигурации нужен сервер с SSH-подключением в реестре.'}</small>
+        : <ServerConfig haproxy={haproxy} configs={configs[viewer]} key={viewer + server.id} serverId={server.id} />)}
       <small>{haproxy ? 'Правила SNI задаются на исходящих связях. Кнопка «Готово» сохраняет только схему.' :
         'Изменения сохраняются только на схеме.'}</small>
       <div className="row actions">

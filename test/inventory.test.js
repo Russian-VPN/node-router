@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import ssh from 'ssh2';
+import { nginxCommand } from '../src/inventory/nginx.js';
 import { configCommand } from '../src/inventory/haproxy.js';
 import { Inventory } from '../src/inventory/service.js';
 import { COMMANDS, parseWeb, shellQuote } from '../src/inventory/probes.js';
@@ -64,12 +65,32 @@ test('one HAProxy command preserves line breaks and separates missing, denied an
   assert.equal(run(), 'denied\0ok:defaults\n\n\0');
 });
 
+test('Nginx reader only reads configured locations and permits conventional site symlinks', t => {
+  const root = realpathSync(temp(t));
+  for (const dir of ['conf.d', 'sites-enabled', 'sites-available', 'stream.d']) mkdirSync(join(root, dir));
+  const run = () => execFileSync('sh', ['-c', nginxCommand.replaceAll('/etc/nginx', root)], { encoding:'utf8' });
+  assert.equal(run(), '');
+  const main = join(root, 'nginx.conf'), site = join(root, 'sites-enabled', 'default');
+  const http = join(root, 'conf.d', 'demo.conf'), stream = join(root, 'stream.d', 'tcp.conf');
+  writeFileSync(main, 'http {\n    include conf.d/*.conf;\n}\n');
+  writeFileSync(http, 'server {}');
+  writeFileSync(stream, '');
+  writeFileSync(join(root, 'conf.d', 'private.key'), 'not a configuration file');
+  writeFileSync(join(root, 'sites-available', 'default'), '# тест\n');
+  symlinkSync('../sites-available/default', site);
+  assert.equal(run(), [main, 'http {\n    include conf.d/*.conf;\n}\n', http, 'server {}', site, '# тест\n', stream, '', ''].join('\0'));
+  unlinkSync(site);
+  symlinkSync('../conf.d/private.key', site);
+  assert.throws(run, { status: 3 });
+});
+
 test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, and keeps the last good snapshot', async t => {
   const pair = utils.generateKeyPairSync('ed25519');
   const fingerprint = 'SHA256:' + createHash('sha256').update(Buffer.from(pair.public.split(/\s+/)[1], 'base64')).digest('base64').replace(/=+$/, '');
   let authentication = 0;
   const files = new Map();
   let configReads = 0;
+  let nginxOutput = '', nginxStatus = 0;
   const outputs = { web: '', os: 'Ubuntu', cpu: '4', ram: '4096', disk: '/ 200000 50000',
     ports: '0.0.0.0:443\n127.0.0.1:9000', units: 'nginx.service loaded active running',
     docker: 'remnanode remnawave/node:latest running', routes: 'Nginx ws 9000' };
@@ -83,6 +104,11 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
     client.on('ready', () => client.on('session', accept => accept().on('exec', (open, _deny, info) => {
       const stream = open();
       stream.resume();
+      if (info.command === nginxCommand) {
+        stream.exit(nginxStatus);
+        stream.end(nginxOutput);
+        return;
+      }
       if (info.command === configCommand) {
         configReads++;
         const output = [path, managed].map(name => {
@@ -129,6 +155,22 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
   files.set(path, { code:0, content:'x'.repeat(512 * 1024 + 1) });
   await assert.rejects(read(), /512 КиБ/);
   await assert.rejects(inventory.dispatch('haproxy_config', 'missing'), /не найдено/);
+  const nginx = () => inventory.dispatch('nginx_config', id, { path: '/etc/passwd' });
+  await assert.rejects(nginx(), /не найдена/);
+  nginxOutput = '/etc/nginx/nginx.conf\0http {}\n\0/etc/nginx/sites-enabled/example\0# тест <script>\0';
+  assert.deepEqual((await nginx()).files, [
+    { path: '/etc/nginx/nginx.conf', content: 'http {}\n' },
+    { path: '/etc/nginx/sites-enabled/example', content: '# тест <script>' },
+  ]);
+  assert.ok(!JSON.stringify(inventory.list()).includes('http {}'));
+  nginxOutput = '/etc/nginx/nginx.conf\0partial';
+  await assert.rejects(nginx(), /Не удалось/);
+  nginxOutput = '/etc/nginx/nginx.conf\0' + 'x'.repeat(512 * 1024 + 1) + '\0';
+  await assert.rejects(nginx(), /512 КиБ/);
+  nginxStatus = 3;
+  nginxOutput = '';
+  await assert.rejects(nginx(), /Нет доступа/);
+  await assert.rejects(inventory.dispatch('nginx_config', 'missing'), /не найдено/);
   await inventory.dispatch('edit', id, writing);
   assert.equal((await inventory.dispatch('install_connection', id)).host, body.host);
   assert.deepEqual(inventory.list()[0].facts.ports, [443, 9000]);
