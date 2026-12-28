@@ -1,3 +1,4 @@
+import { internetExits } from './flow-remnawave.js';
 import { visualLink } from '../shared/flow-servers.js';
 import { dnsName, dnsIp } from '../shared/flow-dns.js';
 import { domainList, parseDomains, targetHost } from '../shared/flow-domains.js';
@@ -69,7 +70,7 @@ function ConnectionAddress({ graph, servers, to, demo, value, change, remove, op
 }
 
 export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
-  const { accept } = useFlowPanel();
+  const { accept, panel, error } = useFlowPanel();
   const [remote, open] = useState(null);
   const [addresses, setAddresses] = useState(() => (edge.endpoints?.length ? edge.endpoints : [{ host: '', port: 443 }])
     .map((item, key) => ({ ...item, key })));
@@ -78,6 +79,10 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
   const edit = graph.edges.some(e => e.source === edge.source && e.target === edge.target);
   const node = graph.nodes.find(n => n.id === from);
   const end = graph.nodes.find(n => n.id === to);
+  const internet = router(node?.kind) && end?.kind === 'internet';
+  const exits = internet && internetExits(panel?.syncedAt && panel.connected && !panel.error && !error ? panel : null, node, servers);
+  const [selection, selectExit] = useState(null);
+  const outbound = selection ?? edge.outboundTag ?? (edit ? 'direct' : exits?.preferred ?? 'direct');
   const [specific, choose] = useState(!!edge.priority);
   const [priority, order] = useState(edge.priority || 100);
   const [rows, set] = useState(edge.conditions.length ? edge.conditions.map(c => ({ type: c.type, text: c.values.join(', ') })) : [{ type: 'geosite', text: '' }]);
@@ -89,6 +94,7 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
   const conditional = !visual && router(node?.kind) && specific;
   const conditions = conditional ? rows.map(r => ({ type: r.type, values: r.text.trim().split(/[,\s]+/).filter(Boolean) })) : [];
   const next = { source: from, target: to, priority: conditional ? priority : 0, conditions };
+  if (internet) next.outboundTag = outbound.trim();
   const client = node?.kind === 'gateway';
   const [port, setPort] = useState(edge.port || 443);
   const dns = end?.kind === 'dns';
@@ -102,7 +108,7 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
   }
   const without = { ...graph, domains: domainList(graph), edges: graph.edges.filter(e => e.source !== edge.source || e.target !== edge.target) };
   const label = n => (n.parent ? graph.nodes.find(box => box.id === n.parent)?.name + ' / ' : '') + n.name;
-  const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{label(n)} · {kinds[n.kind]}</option>)}</>;
+  const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{label(n)}{n.name !== kinds[n.kind] && ' · ' + kinds[n.kind]}</option>)}</>;
   return <Modal title={client ? 'Подключение клиента' : 'Маршрутизация'} close={close}>
     <Form className="studio-form" onSave={() => {
       if (conditional && !rows.length) throw new Error('Добавьте условие');
@@ -111,10 +117,18 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
       update({ ...edited, domains: parseDomains(domainList(edited)) });
     }}>
       <div className="cols">
-        <label>Источник<select required disabled={!!edge.source} value={from} onChange={e => { source(e.target.value); target(''); }}>{options(graph.nodes.filter(n => !['internet','block','server'].includes(n.kind)))}</select></label>
+        <label>Источник<select required disabled={!!edge.source} value={from} onChange={e => { source(e.target.value); target(''); selectExit(null); }}>{options(graph.nodes.filter(n => !['internet','block','server'].includes(n.kind)))}</select></label>
         <label>Назначение<select required disabled={!!edge.target} value={to} onChange={e => target(e.target.value)}>
           {options(graph.nodes.filter(n => canConnect(node, n)))}</select></label>
       </div>
+      {internet && <label>Выход Xray
+        {exits ? <select required value={outbound} onChange={e => selectExit(e.target.value)}>
+          <option value="" disabled>Выберите выход</option>
+          {outbound && !exits.tags.includes(outbound) && <option value={outbound}>{outbound} · нет в профиле</option>}
+          {exits.tags.map(tag => <option key={tag} value={tag}>{tag}</option>)}
+        </select> : <input required maxLength={80} value={outbound} onChange={e => selectExit(e.target.value)} />}
+        {exits && !exits.tags.length && <small className="fb-warn">В привязанных профилях нет доступного общего выхода.</small>}
+      </label>}
       {proxy && <label>SNI клиента<input value={sni} onChange={e => setSni(e.target.value)} placeholder="vpn.example.org" required /></label>}
       {proxy && !dns && <AddressField {...{ graph, servers, to, demo }} proxy value={destination} change={setDestination} />}
       {needsPort ? <label>Порт подключения · {end.domain || end.name}<input type="number" required min="1" max="65535"
@@ -165,12 +179,12 @@ export function ListDialog({ graph, close, open }) {
   };
   return <Modal title="Блоки и связи" close={close}>
     <div className="studio-list">
-      {graph.nodes.map(n => <button key={n.id} onClick={() => open({ block: n })}>
+      {graph.nodes.filter(n => n.kind !== 'internet').map(n => <button key={n.id} onClick={() => open({ block: n })}>
         <Icon name={n.kind} />{name(n.id)}
       </button>)}
       <h2>Маршруты</h2>
       {graph.edges.map(e => <button key={e.source + ':' + e.target} onClick={() => open({ edge: e })}>
-        {name(e.source)} → {name(e.target)}{e.sni && ' · SNI ' + e.sni}{e.domain && ' → ' + e.domain}{e.port ? ':' + e.port : ''}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
+        {name(e.source)} → {name(e.target)}{e.outboundTag && ' · ' + e.outboundTag}{e.sni && ' · SNI ' + e.sni}{e.domain && ' → ' + e.domain}{e.port ? ':' + e.port : ''}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
       </button>)}
       <button className="primary" onClick={() => open({ edge: link('', '') })}>Добавить связь</button>
     </div>

@@ -10,6 +10,7 @@ test('node sections follow the demonstration and other blocks only expose releva
     'traffic', 'fallbacks', 'network']);
   assert.equal(kinds.remna, 'Remnawave Node');
   assert.ok(!kinds.entry && !kinds.transit);
+  assert.deepEqual(blockTabs('internet'), []);
   assert.deepEqual(blockTabs('gateway'), ['general', 'traffic']);
   assert.ok(blockTabs('haproxy').includes('hosts'));
   assert.ok(!blockTabs('warp').includes('servers'));
@@ -28,7 +29,7 @@ test('a field on an inactive tab can prevent saving and identifies the section t
     ['remna', { name: '  ' }, 'servers'], ['remna', { port: 65536 }, 'connection'],
     ['remna', { sni: 'https://invalid' }, 'protection'], ['remna', { inbound: '' }, 'connection'],
     ['remna', { tag: 'bad tag' }, 'traffic'], ['cdn', { host: '' }, 'connection'],
-    ['internet', { tag: '' }, 'traffic'], ['haproxy', { address: 'invalid' }, 'general'],
+    ['haproxy', { address: 'invalid' }, 'general'],
   ]) {
     const node = graph.nodes.find(n => n.kind === kind) || newBlock(kind, 'new', 0, 0);
     const { next, issues } = inspectBlock(graph, { ...node, ...patch }, sampleServers);

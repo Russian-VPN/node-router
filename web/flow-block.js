@@ -9,6 +9,7 @@ export const sections = {
 };
 
 export function blockTabs(kind, parent) {
+  if (kind === 'internet') return [];
   return router(kind)
     ? [parent ? 'general' : 'servers', 'mode', 'connection', 'protection', 'sniffing', 'traffic', 'fallbacks', 'network']
     : ['general', ...(kind === 'cdn' ? ['connection'] : []),
@@ -36,7 +37,7 @@ export function inspectBlock(graph, node, servers, panel) {
     next = replaceBlock(graph, node);
   } catch (error) {
     const tab = { port: 'connection', host: 'connection', inbound: 'connection', sni: 'protection',
-      tag: 'traffic', directTag: 'traffic' }[error.field] || tabs[0];
+      tag: 'traffic' }[error.field] || tabs[0];
     return { issues: [{ tab: tabs.includes(tab) ? tab : tabs[0], message: error.message, blocking: true }] };
   }
   const plan = planRouting(next, servers);

@@ -77,19 +77,12 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
   }
   if (tab === 'traffic') {
     const profiles = 'tag' in block ? sourceProfiles(panel, graph, block, servers) : [];
-    const direct = graph.edges.some(e => e.source === block.id && e.target === 'internet');
-    const inherited = graph.nodes.find(n => n.kind === 'internet')?.tag;
     return <>
       {profiles.map(profile => <div className="rw-block" key={profile.uuid}>
         <ProfileActions panel={panel} profile={profile} open={open} />
         <div className="rw-tags"><small>Тег выхода из предыдущей ноды</small>
           {profile.outbounds.map(tag => <button type="button" key={tag}
             aria-pressed={tag === block.tag} onClick={() => change({ tag })}>{tag}</button>)}</div>
-      </div>)}
-      {direct && bound.map(({ node, profile }) => !!profile?.outbounds.length && <div className="rw-tags" key={node.uuid}>
-        <small>Тег выхода для блока «Интернет» · {node.name}</small>
-        {profile.outbounds.map(tag => <button type="button" key={tag} aria-pressed={tag === (block.directTag || inherited)}
-          onClick={() => change({ directTag: tag })}>{tag}</button>)}
       </div>)}
     </>;
   }

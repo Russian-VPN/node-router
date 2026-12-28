@@ -30,10 +30,10 @@
 .studio .react-flow__edge:hover .react-flow__edge-path,.studio .react-flow__edge.selected .react-flow__edge-path { stroke:var(--accent)!important; stroke-width:3!important }
 .studio .react-flow__edge.animated path.react-flow__edge-path { stroke-dasharray:6 6; animation-duration:1s }
 .studio-node { position:relative; width:218px; pointer-events:auto }
-.studio-node button { width:100%; display:flex; gap:12px; justify-content:flex-start; text-align:left; padding:15px 18px; cursor:grab; border-radius:15px; background:linear-gradient(120deg,color-mix(in srgb,var(--tint) 12%,#101926),#141d2a); border:1.5px solid color-mix(in srgb,var(--tint) 48%,#1b2736); box-shadow:0 6px 16px #03070d44; height:74px }
-.studio-node button:active { cursor:grabbing }
+.studio-node button,.studio-internet { width:100%; align-items:center; display:flex; gap:12px; justify-content:flex-start; text-align:left; padding:15px 18px; cursor:grab; border-radius:15px; background:linear-gradient(120deg,color-mix(in srgb,var(--tint) 12%,#101926),#141d2a); border:1.5px solid color-mix(in srgb,var(--tint) 48%,#1b2736); box-shadow:0 6px 16px #03070d44; height:74px }
+.studio-node button:active,.studio-internet:active { cursor:grabbing }
 .studio-node button:hover,.studio .selected .studio-node button { border-color:var(--tint); box-shadow:0 0 20px color-mix(in srgb,var(--tint) 15%,transparent); transform:none }
-.studio-node button i { background:color-mix(in srgb,var(--tint) 11%,transparent); color:var(--tint); border-radius:10px; padding:7px; display:flex }
+.studio-node button i,.studio-internet i { background:color-mix(in srgb,var(--tint) 11%,transparent); color:var(--tint); border-radius:10px; padding:7px; display:flex }
 .studio-node .icon { width:21px; height:21px }
 .studio-node button.service-edit { gap:6px; padding:10px 46px 10px 13px; cursor:grab }
 .studio-node .service-edit i { padding:4px }

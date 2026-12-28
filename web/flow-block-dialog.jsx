@@ -153,7 +153,6 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const { issues } = result;
   const refs = ready ? blockBindings(ready, node, servers) : [];
   const active = refs.length === 1 && refs[0].inbounds?.length === 1 ? refs[0].inbounds[0] : null;
-  const direct = graph.edges.some(e => e.source === node.id && e.target === 'internet');
   const input = (key, label, placeholder) => <label>{label}
     <input value={node[key] ?? ''} maxLength={key === 'name' ? 64 : 253}
       placeholder={placeholder} onChange={e => change({ [key]: e.target.value })} /></label>;
@@ -222,7 +221,6 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           {['protection', 'sniffing', 'network', 'fallbacks', 'hosts'].includes(tab) && settings}
           {tab === 'traffic' && <>
             {'tag' in node && input('tag', 'Тег выхода Xray · outboundTag')}
-            {node.servers && direct && input('directTag', 'Тег прямого выхода для этой ноды', graph.nodes.find(n => n.kind === 'internet').tag)}
             {settings}
             <Traffic graph={graph} block={node} />
           </>}

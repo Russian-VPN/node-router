@@ -52,12 +52,20 @@ export function chooseNode(panel, node, servers, block) {
     ? registry[0] : null;
   const active = profile?.inbounds.filter(i => node.inbounds.some(a => a.uuid === i.uuid)) || [];
   const inbound = active.find(i => i.tag === block.inbound) || (active.length === 1 ? active[0] : null);
-  const direct = profile?.outbounds.filter(t => t.toLowerCase() === 'direct') || [];
   return {
     servers: server ? [server.id] : [], backend: server ? '' : node.address,
     inbound: inbound?.tag || '', port: inbound?.port || block.port, sni: '',
-    directTag: direct.length === 1 ? direct[0] : '',
   };
+}
+
+// One route can be used by several nodes. Only offer tags their profiles share.
+export function internetExits(panel, source, servers) {
+  if (!panel) return null;
+  const refs = blockBindings(panel, source, servers);
+  if (!refs.length || refs.some(r => !r.profile)) return null;
+  const tags = refs[0].profile.outbounds.filter(tag => refs.every(r => r.profile.outbounds.includes(tag)));
+  const direct = tags.filter(tag => tag.toLowerCase() === 'direct');
+  return { tags, preferred: tags.includes('direct') ? 'direct' : direct.length === 1 ? direct[0] : '' };
 }
 
 export function hostsForProxy(panel, graph, block, servers) {

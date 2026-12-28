@@ -27,6 +27,10 @@ const mime = 'application/node-router-block';
 
 function StudioNode({ data }) {
   const { node, note, edit } = data;
+  if (node.kind === 'internet') return <div className="studio-node" style={{ '--tint': colors.internet }}>
+    <Handle type="target" position={Position.Left} />
+    <div className="studio-internet"><i><Icon name="internet" /></i><strong>{kinds.internet}</strong></div>
+  </div>;
   const status = node.kind === 'dns' && dnsStatus(node.ip, data.records);
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
@@ -124,13 +128,14 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     const visual = visualLink(from, to);
     const local = localLink(from, to);
     const label = edgeLabel(endpoints ? { ...edge, endpoints } : edge, checks, targetHost(graph, servers, edge.target), unresolved);
+    const tag = to.kind === 'internet' && router(from.kind) ? edge.outboundTag || 'direct' : '';
     const color = { bad: '#ff8494', 'fb-warn': '#ffcb78', good: '#8de4bd' }[label.status];
     return {
       id: edge.source + ':' + edge.target + ':' + target, ...edge, source, target, data: { original: edge }, animated: !visual,
       zIndex: from.parent || get(target).parent ? 0 : 1, interactionWidth: local ? 16 : 26,
       ...(local && { type: 'service', selectable: false, markerEnd: { type: MarkerType.ArrowClosed, color: '#85d9de' } }),
       style: { strokeDasharray: visual ? '4 6' : undefined, stroke: color || (local ? '#85d9de' : edge.priority ? colors.warp : '#8faac9'), strokeWidth: 2 },
-      label: local ? '' : visual ? 'Только на схеме' : label.text || (edge.priority ? '#' + edge.priority : ''),
+      label: local ? '' : visual ? 'Только на схеме' : label.text || [tag, edge.priority ? '#' + edge.priority : ''].filter(Boolean).join(' · '),
       labelStyle: { fill: color || '#dcc6ff', fontSize: 12 },
       labelBgStyle: { fill: color ? '#142535' : '#35274c' }, labelBgBorderRadius: 5,
     };
@@ -375,7 +380,7 @@ function Editor({ initial, onPending }) {
         update={next => update(next, next.nodes.length !== graph.nodes.length)} />
       : modal?.block?.kind === 'dns' ? <DnsDialog graph={graph} block={modal.block} demo={!!example} close={close}
       remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}
-      update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
+      update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && modal.block.kind !== 'internet' && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
     {modal?.edge && <EdgeDialog graph={graph} servers={servers} demo={!!example} edge={modal.edge} close={close} update={update} />}
     {modal?.list && <ListDialog graph={graph} close={close} open={open} />}

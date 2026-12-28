@@ -367,3 +367,30 @@ test('retired address blocks cannot prevent creating a new client link', async (
   assert.equal((await api.preview(58)).endpoints[0].host, 'new.example.org');
   assert.deepEqual(await api.history(57), graph);
 });
+
+test('Internet is a fixed endpoint and old exit tags move to individual routes without changing the saved revision', async () => {
+  const api = fixture();
+  const original = emptyGraph();
+  Object.assign(original.nodes[1], { name:'Old exit', tag:'DIRECT' });
+  for (const [i, id] of ['a','b'].entries()) {
+    original.nodes.push({ ...newBlock('remna',id,10,20), servers:[sampleServers[i].id], ...(i && {directTag:'direct'}) });
+    original.edges.push(link('gateway', id), link(id,'internet'));
+  }
+  config.set('flow-studio', { graph:original,revision:12,history:[] });
+  const {graph} = await api.get();
+  assert.deepEqual(graph.nodes[1],emptyGraph().nodes[1]);
+  assert.ok(!graph.nodes.some(n => n.directTag));
+  const routes = graph.edges.filter(e => e.target === 'internet');
+  assert.deepEqual(routes.map(e => e.outboundTag),['DIRECT','direct']);
+  const tags = plan => plan.profiles.map(p => p.routing.rules[0].outboundTag);
+  assert.deepEqual(tags(await api.preview(12)),['DIRECT','direct']);
+  assert.deepEqual(config.get('flow-studio').graph,original);
+  routes[0].outboundTag = 'custom-out';
+  await api.put(graph,12);
+  assert.deepEqual(tags(await api.preview(13)),['custom-out','direct']);
+  assert.deepEqual((await api.get()).graph,parseGraph(graph));
+  assert.deepEqual(await api.history(12),original);
+  routes[0].outboundTag = 'bad tag';
+  assert.throws(() => parseGraph(graph),/тег выхода/);
+  assert.throws(() => parseGraph({ ...graph,edges:[{ ...link('gateway','a'),outboundTag:'bad' }] }),/Тег выхода/);
+});

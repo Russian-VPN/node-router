@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newBlock, emptyGraph, parseGraph } from '../shared/flow.js';
 import { link } from '../web/flow-data.js';
-import { binding, blockBindings, chooseNode, hostsFor, hostsForProxy, selectedHost, sourceProfiles } from '../web/flow-remnawave.js';
+import { binding, blockBindings, chooseNode, internetExits, hostsFor, hostsForProxy, selectedHost, sourceProfiles } from '../web/flow-remnawave.js';
 
 const profile = { uuid: 'prod', name: 'Production', inbounds: [
   { uuid: 'a', tag: 'ENTRY', port: 9000 }, { uuid: 'b', tag: 'OTHER', port: 8443 },
@@ -31,7 +31,7 @@ test('block settings match the exact registered node and only its active inbound
 test('choosing a panel node copies only draft settings and keeps Xray and public ports separate', () => {
   const before = structuredClone(panel);
   const patch = chooseNode(panel, first, servers, entry);
-  assert.deepEqual(patch, { servers: ['ssh'], backend: '', inbound: 'ENTRY', port: 9000, sni: '', directTag: 'DIRECT' });
+  assert.deepEqual(patch, { servers: ['ssh'], backend: '', inbound: 'ENTRY', port: 9000, sni: '' });
   const manual = chooseNode(panel, second, servers, entry);
   assert.equal(manual.backend, second.address);
   assert.deepEqual(manual.servers, []);
@@ -79,4 +79,13 @@ test('previous profile is selected through the destination server and matching p
   const graph = { nodes:[entry,block], edges:[{ ...link(entry.id,'vps'), port:9000 }] };
   assert.deepEqual(sourceProfiles(panel, graph, block, servers), [profile]);
   assert.deepEqual(sourceProfiles(panel, graph, { ...block, port:443 }, servers), []);
+});
+
+test('Internet routes use only common exits and preserve the case of direct', () => {
+  assert.deepEqual(internetExits(panel, entry, servers), { tags: ['DIRECT', 'BLOCK'], preferred: 'DIRECT' });
+  assert.equal(internetExits(panel, entry, []), null);
+  const other = { ...profile, uuid:'other', outbounds:['BLOCK','direct'] };
+  const multiple = { profiles:[profile,other], nodes:[first,{ ...second,profileId:'other' }] };
+  const registry = [...servers, { id:'second',host:second.address }];
+  assert.deepEqual(internetExits(multiple, { ...entry,servers:['ssh','second'] }, registry), { tags:['BLOCK'],preferred:'' });
 });

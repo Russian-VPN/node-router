@@ -26,8 +26,7 @@ export function newBlock(kind, id, x, y) {
   if (kind === 'dns') Object.assign(node, { domain: '', ip: '' });
   if (kind === 'haproxy') node.address = '';
   if (kind === 'cdn') Object.assign(node, { host: '', port: 443 });
-  if (kind === 'block' || exit(kind) || kind === 'internet')
-    node.tag = kind === 'internet' ? 'direct' : kind;
+  if (kind === 'block' || exit(kind)) node.tag = kind;
   return node;
 }
 
@@ -63,7 +62,7 @@ function parseNode(raw) {
     check(validTag(n.serverId), 'Выберите сервер из реестра');
     node.serverId = n.serverId;
     node.collapsed = n.collapsed === true;
-  } else {
+  } else if (n.kind !== 'internet') {
     check(typeof n.name === 'string' && n.name.trim() && n.name.length <= (n.kind === 'dns' ? 253 : 64) && !/\p{Cc}/u.test(n.name), 'Укажите название блока до 64 символов');
     node.name = n.name.trim();
   }
@@ -96,10 +95,6 @@ function parseNode(raw) {
       check(!node.servers.length, 'Выберите сервер из реестра или укажите адрес вручную');
       check(validHost(n.backend), 'Укажите домен или IPv4 ноды без порта');
       node.backend = n.backend.toLowerCase();
-    }
-    if (n.directTag !== undefined && n.directTag !== '') {
-      check(validTag(n.directTag), 'Проверьте тег прямого выхода', 'directTag');
-      node.directTag = n.directTag;
     }
     check(typeof n.sni === 'string' && (!n.sni || domain(n.sni)), 'Укажите домен SNI без протокола и пути', 'sni');
     node.sni = n.sni.toLowerCase();
@@ -162,9 +157,32 @@ export function canConnect(from, to) {
   return canLink(from.kind, to.kind);
 }
 
+// Older drafts stored the exit on the node or on the shared Internet block.
+// Keep the exact tag (including case) for each existing route.
+export function migrateInternet(graph) {
+  const internet = graph.nodes.find(n => n?.kind === 'internet');
+  if (!internet || (internet.tag === undefined && internet.name === kinds.internet &&
+    !graph.nodes.some(n => n?.directTag !== undefined))) return graph;
+  const sources = new Map(graph.nodes.map(n => [n?.id, currentNode(n)]));
+  const edges = graph.edges.map(edge => {
+    if (edge?.target !== 'internet' || edge.outboundTag !== undefined) return edge;
+    const source = sources.get(edge.source);
+    if (!router(source?.kind)) return edge;
+    return { ...edge, outboundTag: source.directTag || internet.tag || 'direct' };
+  });
+  const nodes = graph.nodes.map(n => {
+    if (n === internet) return newBlock('internet', n.id, n.x, n.y);
+    if (n?.directTag === undefined) return n;
+    const { directTag, ...node } = n;
+    return node;
+  });
+  return { ...graph, nodes, edges };
+}
+
 export function parseGraph(graph) {
   check(Array.isArray(graph?.nodes) && graph.nodes.length <= 80 && Array.isArray(graph.edges)
     && graph.edges.length <= 200, 'В схеме допустимо до 80 блоков и 200 связей');
+  graph = migrateInternet(graph);
   const nodes = graph.nodes.map(parseNode);
   const index = new Map(nodes.map(node => [node.id, node]));
   check(index.size === nodes.length && index.has('gateway') && index.has('internet'), 'Проверьте уникальность блоков, наличие клиента и интернета');
@@ -197,6 +215,11 @@ export function parseGraph(graph) {
     const rows = conditions.map(parseCondition);
     check(new Set(rows.map(row => row.type)).size === rows.length, 'Объедините значения одного типа в одно условие');
     const result = { source, target, priority, conditions: rows };
+    if (edge.outboundTag !== undefined) {
+      check(router(from.kind) && to.kind === 'internet', 'Тег выхода задаётся на связи ноды с Интернетом');
+      check(validTag(edge.outboundTag), 'Проверьте тег выхода Xray');
+      result.outboundTag = edge.outboundTag;
+    }
     if (to.kind === 'dns' || (to.kind === 'server' && (router(from.kind) || from.kind === 'haproxy'))) {
       check(validPort(edge.port), 'Укажите порт подключения от 1 до 65535');
       result.port = edge.port;
@@ -247,7 +270,7 @@ export function parseGraph(graph) {
 const fieldsCount = Object.keys(fields).length;
 
 export function xrayRule(node, edge, destination) {
-  const rule = { type: 'field', inboundTag: [node.inbound], outboundTag: destination.kind === 'internet' && node.directTag || destination.tag };
+  const rule = { type: 'field', inboundTag: [node.inbound], outboundTag: destination.kind === 'internet' ? edge.outboundTag || 'direct' : destination.tag };
   for (const { type, values } of edge.conditions) {
     if (type === 'network' || type === 'port') rule[type] = values.join(',');
     else {
@@ -259,7 +282,7 @@ export function xrayRule(node, edge, destination) {
 }
 
 export function planRouting(draft, servers, proxies = []) {
-  draft = withServerNames(draft, servers);
+  draft = withServerNames(migrateInternet(draft), servers);
   const graph = serviceGraph(draft, servers);
   const index = new Map(graph.nodes.map(n => [n.id, n]));
   const registry = new Map(servers.map(s => [s.id, s]));
