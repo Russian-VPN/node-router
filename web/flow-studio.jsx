@@ -1,6 +1,6 @@
 import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
-import { groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
+import { visibleConnections, groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
 import { members, services, localLink, visualLink, decorative, withServerNames } from '../shared/flow-servers.js';
 import { DnsDialog, checkDns } from './flow-dns.jsx';
 import { dnsStatus } from '../shared/flow-dns.js';
@@ -64,6 +64,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
   }, []);
   const { ask, notify } = useDialogs();
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const connections = useMemo(() => visibleConnections(graph), [graph]);
   const get = id => graph.nodes.find(n => n.id === id);
   useEffect(() => {
     const ordered = [...graph.nodes].sort((a,b) => Number(!!a.parent) - Number(!!b.parent));
@@ -73,7 +74,8 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
         const active = raised === node.id && !node.collapsed;
         return { zIndex: active ? 1100 : 0, id: node.id, type: 'server', position: { x: node.x, y: node.y },
           style: serverSize(node, children),
-          data: { node, raised: active, children, host: servers.find(s => s.id === node.serverId)?.host,
+          data: { node, raised: active, children, boundary: connections.some(c => c.target === node.id),
+            host: servers.find(s => s.id === node.serverId)?.host,
             edit: () => open({ block: node }), add: () => open({ picker: { box: node } }),
             toggle: () => {
               raise(node.collapsed ? node.id : null);
@@ -104,7 +106,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
             if (await ask(removalMessage(graph, node), 'Убрать приложение')) update(removeBlock(graph, node.id));
           } } };
     }));
-  }, [graph, servers, dns, raised]);
+  }, [graph, servers, dns, raised, connections]);
   useEffect(() => {
     const timer = setTimeout(() => instance.current?.fitView(fit), 65);
     return () => clearTimeout(timer);
@@ -116,25 +118,22 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     });
     if (next.some((n, i) => n.x !== graph.nodes[i].x || n.y !== graph.nodes[i].y)) update({ ...graph, nodes: next });
   }
-  const visible = n => get(n.parent)?.collapsed ? n.parent : n.id;
   const checks = domainChecks(graph, servers, dns);
-  const edges = graph.edges.flatMap(edge => {
+  const edges = connections.map(({ edge, source, target, endpoints, unresolved }) => {
     const from = get(edge.source), to = get(edge.target);
-    const source = visible(from), target = visible(to);
-    if (source === target) return [];
     const visual = visualLink(from, to);
     const local = localLink(from, to);
-    const label = edgeLabel(edge, checks, targetHost(graph, servers, edge.target));
+    const label = edgeLabel(endpoints ? { ...edge, endpoints } : edge, checks, targetHost(graph, servers, edge.target), unresolved);
     const color = { bad: '#ff8494', 'fb-warn': '#ffcb78', good: '#8de4bd' }[label.status];
-    return [{
-      id: edge.source + ':' + edge.target, ...edge, source, target, data: { original: edge }, animated: !visual,
-      zIndex: from.parent ? 0 : 1, interactionWidth: local ? 16 : 26,
+    return {
+      id: edge.source + ':' + edge.target + ':' + target, ...edge, source, target, data: { original: edge }, animated: !visual,
+      zIndex: from.parent || get(target).parent ? 0 : 1, interactionWidth: local ? 16 : 26,
       ...(local && { type: 'service', selectable: false, markerEnd: { type: MarkerType.ArrowClosed, color: '#85d9de' } }),
       style: { strokeDasharray: visual ? '4 6' : undefined, stroke: color || (local ? '#85d9de' : edge.priority ? colors.warp : '#8faac9'), strokeWidth: 2 },
       label: local ? '' : visual ? 'Только на схеме' : label.text || (edge.priority ? '#' + edge.priority : ''),
       labelStyle: { fill: color || '#dcc6ff', fontSize: 12 },
       labelBgStyle: { fill: color ? '#142535' : '#35274c' }, labelBgBorderRadius: 5,
-    }];
+    };
   });
   function place(kind, point) {
     if (!paletteKinds.includes(kind)) return;
@@ -166,13 +165,19 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     place(kind, { x: x + 105, y: y + 35 });
   }
   function connect({ source, target }) {
-    if (get(target)?.parent && get(source)?.parent !== get(target).parent) target = get(target).parent;
+    const service = get(target);
+    const external = service?.parent && get(source)?.parent !== service.parent;
+    if (external) target = service.parent;
     const existing = graph.edges.find(e => e.source === source && e.target === target);
     if (existing) return open({ edge: existing });
     if (!canConnect(get(source), get(target)))
       return notify('Эти блоки нельзя соединить в таком направлении.');
     const edge = link(source, target);
     const from = get(source), to = get(target);
+    if (external) {
+      if (from.kind === 'gateway') edge.endpoints = [{ host: targetHost(graph, servers, target), port: service.port }];
+      else if (from.kind === 'haproxy' || router(from.kind)) edge.port = service.port;
+    }
     if (source === 'gateway' || (from.kind === 'haproxy' && ['server','dns'].includes(to.kind))) return open({ edge });
     if (!localLink(from, to) && router(from.kind)) {
       if (graph.edges.some(e => e.source === source && !e.priority && !visualLink(get(source),get(e.target)))) edge.priority = 100;

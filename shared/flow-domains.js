@@ -104,7 +104,7 @@ export function domainChecks(graph, servers, results) {
   });
 }
 
-export function edgeLabel(edge, checks, serverHost = '') {
+export function edgeLabel(edge, checks, serverHost = '', unresolved = false) {
   const hosts = edgeHosts(edge);
   const serverIp = dnsIp(serverHost);
   const states = checks.filter(row => hosts.includes(row.domain)).map(row => {
@@ -113,6 +113,7 @@ export function edgeLabel(edge, checks, serverHost = '') {
     return row.ip && dnsStatus(row.ip, row.records)[0] === 'fb-warn' ? 'fb-warn' : serverStatus;
   });
   if (serverIp && hosts.some(host => dnsIp(host) && dnsIp(host) !== serverIp)) states.push('fb-warn');
+  if (unresolved) states.push('fb-warn');
   const status = ['bad', 'fb-warn', 'idle', 'good'].find(s => states.includes(s));
   const address = edge.endpoints?.[0];
   const host = address?.host || edge.domain || '';
@@ -121,5 +122,5 @@ export function edgeLabel(edge, checks, serverHost = '') {
   const endpoint = (host.includes(':') ? '[' + host + ']' : host) + (port ? ':' + port : '') + extra;
   const sni = !host && edge.sni ? 'SNI ' + edge.sni + ' → ' : '';
   const prefix = { bad: '✕ ', 'fb-warn': '⚠ ', good: '✓ ', idle: '' }[status] || '';
-  return { status, text: prefix + sni + endpoint };
+  return { status, text: prefix + sni + (endpoint || (unresolved ? 'Проверьте порт' : '')) };
 }

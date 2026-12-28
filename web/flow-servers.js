@@ -1,10 +1,35 @@
-import { members } from '../shared/flow-servers.js';
+import { listenersByPort, members, requestedPorts } from '../shared/flow-servers.js';
 import { newBlock, parseGraph, router } from '../shared/flow.js';
 
 const card = { width: 218, height: 74 };
 const left = 28, top = 96, footer = 68;
 const column = 310, row = 124;
 const compactWidth = 348, fullWidth = 604;
+
+// Expand only the displayed paths. All branches edit the same saved
+// server connection, even when each branch has its own address label.
+export function visibleConnections(graph) {
+  const nodes = new Map(graph.nodes.map(n => [n.id, n]));
+  const visible = n => nodes.get(n.parent)?.collapsed ? n.parent : n.id;
+  const expanded = new Map(graph.nodes.filter(n => n.kind === 'server' && !n.collapsed)
+    .map(n => [n.id, listenersByPort(graph, n.id)]));
+  return graph.edges.flatMap(edge => {
+    const from = nodes.get(edge.source);
+    const source = visible(from);
+    const target = visible(nodes.get(edge.target));
+    if (source === target) return [];
+    const listeners = expanded.get(edge.target);
+    if (!listeners) return [{ edge, source, target }];
+    const destination = port => listeners.get(port)?.id || target;
+    const targets = new Set();
+    for (const port of requestedPorts(graph, edge, from, listeners)) targets.add(destination(port));
+    if (!targets.size) return [{ edge, source, target }];
+    return [...targets].map(id => ({
+      edge, source, target: id, unresolved: id === target,
+      endpoints: edge.endpoints?.filter(a => destination(a.port) === id),
+    }));
+  });
+}
 
 // Keep coordinates local to the VPS. The header, footer and connection
 // handles stay accessible even when a service is dragged to an edge.

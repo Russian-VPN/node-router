@@ -11,6 +11,7 @@
 .vps-toggle b { background:#253d54 }
 .studio .vps-head .vps-settings:hover,.vps-toggle:hover b { background:#355776 }
 .studio .vps-add { position:absolute; bottom:10px; left:15px; width:calc(100% - 30px); background:#192e43; color:#b9d6f2; border:1px dashed #425f7b }
+.vps-box:not(:hover) .vps-unused-input:not(.connectingto) { opacity:0 }
 .vps-box .react-flow__handle { z-index:3; width:16px; height:16px; background:#91c7ff; border:3px solid #142336 }
 .studio-node .service-port { position:absolute; z-index:1; top:-11px; left:14px; color:var(--tint); background:#101c2a; border:1px solid #39506a; border-radius:6px; padding:2px 7px; font:12px/1.3 monospace; pointer-events:none }
 .studio-node .service-port.bad { color:#ff9a9a; border-color:#aa4c57 }

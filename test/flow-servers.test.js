@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
 import { link, removalMessage, removeBlock } from '../web/flow-data.js';
-import { arrangeServers, groupAssigned, inside, setCollapsed, removeServer, positionServices, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
+import { visibleConnections, arrangeServers, groupAssigned, inside, setCollapsed, removeServer, positionServices, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
 import { blockTabs } from '../web/flow-block.js';
 
 const servers = [{ id: 'a', host: '192.0.2.10' }, { id: 'b', host: '192.0.2.20' }];
@@ -200,4 +200,52 @@ test('opposite web and Remnawave arrows stay visual and reject duplicates and se
   assert.deepEqual(planRouting(edited, servers), before);
   for (const edge of [link('nginx','xray'), link('xray','xray')])
     assert.throws(() => parseGraph({ ...graph, edges: graph.edges.concat(edge) }));
+});
+
+test('incoming lines follow the listening application independently of the source VPS', () => {
+  const graph = example();
+  const proxy = { ...link('ha','two'), sni:'vpn.example.org', port:9000 };
+  graph.edges = [proxy, link('xray','internet'), link('ha','web')];
+  const paths = draft => visibleConnections(draft).map(c => [c.source, c.target]);
+  assert.deepEqual(paths(graph), [['ha','xray'], ['xray','internet'], ['ha','web']]);
+  const left = setCollapsed(graph, 'one', true);
+  assert.deepEqual(paths(left), [['one','xray'], ['xray','internet']]);
+  assert.deepEqual(paths(setCollapsed(left, 'two', true)), [['one','two'], ['two','internet']]);
+  assert.deepEqual(paths(setCollapsed(graph, 'two', true)), [['ha','two'], ['two','internet'], ['ha','web']]);
+  const [line] = visibleConnections(graph);
+  assert.equal(line.edge, proxy);
+  assert.equal(proxy.target, 'two');
+  assert.equal(line.unresolved, false);
+});
+
+test('client connections split by port, keeping aliases and the original connection for editing', () => {
+  const graph = example();
+  const edge = link('gateway','one');
+  graph.edges = [edge];
+  assert.deepEqual(visibleConnections(graph).map(c => c.target), ['web','panel','ha']);
+  edge.endpoints = [
+    { host:'first.example.org', port:443 }, { host:'web.example.org', port:80 },
+    { host:'alias.example.org', port:443 }, { host:'wrong.example.org', port:9999 },
+  ];
+  const lines = visibleConnections(graph);
+  assert.deepEqual(lines.map(c => c.target), ['ha','web','one']);
+  assert.deepEqual(lines.map(c => c.unresolved), [false,false,true]);
+  assert.deepEqual(lines[0].endpoints, [edge.endpoints[0],edge.endpoints[2]]);
+  assert.deepEqual(lines[2].endpoints, [edge.endpoints[3]]);
+  assert.ok(lines.every(c => c.edge === edge));
+  assert.equal(visibleConnections(setCollapsed(graph, 'one', true)).length, 1);
+  assert.equal(edge.endpoints.length, 4);
+});
+
+test('conflicting or absent listeners keep one unresolved line at the server boundary', () => {
+  const graph = example();
+  graph.nodes.find(n => n.id === 'web').port = 443;
+  graph.edges = [{ ...link('gateway','one'), endpoints: [
+    { host:'first.example.org', port:443 }, { host:'second.example.org', port:80 },
+  ] }];
+  const lines = visibleConnections(graph);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].target, 'one');
+  assert.equal(lines[0].unresolved, true);
+  assert.deepEqual(lines[0].endpoints, graph.edges[0].endpoints);
 });

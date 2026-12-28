@@ -18,6 +18,21 @@ export function withServerNames(graph, servers) {
   return { ...graph, nodes };
 }
 
+// A duplicate port has no unambiguous destination. The canvas and routing
+// preview must agree on the listener, including wildcard client connections.
+export function listenersByPort(graph, boxId) {
+  const ports = new Map();
+  for (const service of members(graph, boxId))
+    ports.set(service.port, ports.has(service.port) ? null : service);
+  return ports;
+}
+
+export function requestedPorts(graph, edge, from, listeners) {
+  const incoming = from.kind === 'dns' ? graph.edges.filter(e => e.target === from.id).map(e => e.port)
+    : edge.port ? [edge.port] : (edge.endpoints || []).map(e => e.port);
+  return incoming.length ? new Set(incoming) : listeners.keys();
+}
+
 export function serviceGraph(graph, servers) {
   const index = new Map(graph.nodes.map(n => [n.id, n]));
   const registry = new Map(servers.map(s => [s.id, s]));
@@ -27,14 +42,10 @@ export function serviceGraph(graph, servers) {
   const listeners = new Map();
   for (const box of graph.nodes.filter(n => n.kind === 'server')) {
     if (!registry.has(box.serverId)) problem(box, 'сервер отсутствует в реестре');
-    const ports = new Map();
+    const ports = listenersByPort(graph, box.id);
     listeners.set(box.id, ports);
-    for (const service of members(graph, box.id)) {
-      if (ports.has(service.port)) {
-        problem(box, 'несколько приложений на порту ' + service.port);
-        ports.set(service.port, null);
-      } else ports.set(service.port, service);
-    }
+    for (const [port, service] of ports)
+      if (!service) problem(box, 'несколько приложений на порту ' + port);
   }
   for (const edge of graph.edges) {
     const from = index.get(edge.source), to = index.get(edge.target);
@@ -52,10 +63,7 @@ export function serviceGraph(graph, servers) {
     }
     const box = destination;
     const ports = listeners.get(box.id);
-    const incoming = from.kind === 'dns' ? graph.edges.filter(e => e.target === from.id).map(e => e.port)
-      : edge.port ? [edge.port] : (edge.endpoints || []).map(e => e.port);
-    const requested = incoming.length ? new Set(incoming) : ports.keys();
-    for (const port of requested) {
+    for (const port of requestedPorts(graph, edge, from, ports)) {
       const child = ports.get(port);
       if (!child) {
         if (!ports.has(port)) problem(box, 'нет приложения на порту ' + port);

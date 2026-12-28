@@ -14,7 +14,8 @@ export function ServerNode({ data }) {
   const serviceCount = new Intl.PluralRules('ru').select(count);
   const unit = { one: 'сервис', few: 'сервиса', many: 'сервисов' }[serviceCount];
   return <div className={data.raised ? 'vps-box vps-raised' : 'vps-box'}>
-    <Handle type="target" position={Position.Left} />
+    <Handle type="target" position={Position.Left}
+      className={!node.collapsed && count && !data.boundary ? 'vps-unused-input' : undefined} />
     <div className="vps-head">
       <button className="vps-toggle" aria-expanded={!node.collapsed} onClick={toggle}>
         <Icon name="server" />
