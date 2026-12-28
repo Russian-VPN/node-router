@@ -14,7 +14,7 @@ import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } f
 import { Action, api, enc, useDialogs } from './ui.jsx';
 import { removalMessage, removeBlock, paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
-import { EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
+import { EdgeDialog, LinkDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
@@ -387,7 +387,7 @@ function Editor({ initial, onPending }) {
             update(grouped, true);
         }}>Сгруппировать по серверам</Action>}
       <button onClick={() => open({ list: true })}>Список</button>
-      <button onClick={() => open({ edge: link('', '') })}><Icon name="link" />Связать</button>
+      <button onClick={() => open({ link: true })}><Icon name="link" />Связать</button>
       <button onClick={() => update(graph.nodes.some(n => n.kind === 'server') ? arrangeServers(graph) : arrange(graph), true)}><Icon name="arrange" />Упорядочить</button>
       <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>
     </div>
@@ -400,6 +400,7 @@ function Editor({ initial, onPending }) {
       remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && modal.block.kind !== 'internet' && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
+    {modal?.link && <LinkDialog {...{ graph, close, open }} />}
     {modal?.edge && <EdgeDialog graph={graph} servers={servers} demo={!!example} edge={modal.edge} close={close} update={update} />}
     {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
     {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
