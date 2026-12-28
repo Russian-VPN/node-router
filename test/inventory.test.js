@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import ssh from 'ssh2';
+import { configCommands } from '../src/inventory/haproxy.js';
 import { Inventory } from '../src/inventory/service.js';
 import { COMMANDS, parseWeb, shellQuote } from '../src/inventory/probes.js';
 import { Problem, render } from '../src/inventory/plans.js';
@@ -52,6 +53,8 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
   const pair = utils.generateKeyPairSync('ed25519');
   const fingerprint = 'SHA256:' + createHash('sha256').update(Buffer.from(pair.public.split(/\s+/)[1], 'base64')).digest('base64').replace(/=+$/, '');
   let authentication = 0;
+  const files = new Map();
+  let configReads = 0;
   const outputs = { web: '', os: 'Ubuntu', cpu: '4', ram: '4096', disk: '/ 200000 50000',
     ports: '0.0.0.0:443\n127.0.0.1:9000', units: 'nginx.service loaded active running',
     docker: 'remnanode remnawave/node:latest running', routes: 'Nginx ws 9000' };
@@ -65,6 +68,14 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
     client.on('ready', () => client.on('session', accept => accept().on('exec', (open, _deny, info) => {
       const stream = open();
       stream.resume();
+      const config = configCommands.find(c => c.text === info.command);
+      if (config) {
+        configReads++;
+        const file = files.get(config.path);
+        stream.exit(file?.code ?? 2);
+        stream.end(file?.content || '');
+        return;
+      }
       const match = Object.entries(COMMANDS).find(([, cmd]) => cmd === info.command)?.[0];
       stream.exit(match ? 0 : 1);
       stream.end(match ? outputs[match] + '\n' : '');
@@ -83,6 +94,24 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
   assert.equal(authentication, 0);
   const { id } = await inventory.add({ ...sshBody, fingerprint });
   await assert.rejects(inventory.dispatch('install_connection', id), /только для чтения/);
+  assert.equal(configReads, 0);
+  const path = '/etc/haproxy/haproxy.cfg';
+  const managed = '/opt/node-router-cdn/current/haproxy/haproxy.cfg';
+  const content = '# тест <script>\nfrontend public\n    bind *:443\n';
+  files.set(path, { code:0, content });
+  const read = () => inventory.dispatch('haproxy_config', id, { path:'/etc/passwd' });
+  assert.deepEqual((await read()).files, [{ path, content }]);
+  assert.equal(configReads, 2);
+  files.set(managed, { code:0, content:'defaults\n' });
+  assert.deepEqual((await read()).files, [{ path, content }, { path:managed, content:'defaults\n' }]);
+  assert.ok(!JSON.stringify(inventory.list()).includes('frontend public'));
+  files.clear();
+  await assert.rejects(read(), /не найден/);
+  files.set(path, { code:3, content:'hidden error' });
+  await assert.rejects(read(), /Нет доступа/);
+  files.set(path, { code:0, content:'x'.repeat(512 * 1024 + 1) });
+  await assert.rejects(read(), /512 КиБ/);
+  await assert.rejects(inventory.dispatch('haproxy_config', 'missing'), /не найдено/);
   await inventory.dispatch('edit', id, writing);
   assert.equal((await inventory.dispatch('install_connection', id)).host, body.host);
   assert.deepEqual(inventory.list()[0].facts.ports, [443, 9000]);

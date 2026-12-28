@@ -376,7 +376,7 @@ function Editor({ initial, onPending }) {
     <StudioCanvas raised={raised} raise={raise} dns={dns} graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
     {modal?.picker && <ServicePicker graph={graph} {...modal.picker} open={open} close={close} />}
     {modal?.block && (modal.block.kind === 'server' || decorative(modal.block) || (modal.block.kind === 'haproxy' && modal.block.parent))
-      ? <ServerDialog block={modal.block} graph={graph} servers={servers} close={close}
+      ? <ServerDialog demo={!!example} block={modal.block} graph={graph} servers={servers} close={close}
         update={next => update(next, next.nodes.length !== graph.nodes.length)} />
       : modal?.block?.kind === 'dns' ? <DnsDialog graph={graph} block={modal.block} demo={!!example} close={close}
       remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}

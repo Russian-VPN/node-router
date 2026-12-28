@@ -184,7 +184,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             {!box && node.servers && <ServerPicker {...{ graph, servers, change, input, query, search }} block={node} panel={ready} />}
             {node.kind === 'haproxy' && <>
               {input('address', 'Адрес HAProxy на схеме', 'proxy.example.org')}
-              <p>Адрес служит подписью. После подтверждения маршруты синхронизируются на всех включённых HAProxy.</p>
+              <p>Чтобы увидеть haproxy.cfg по SSH, разместите HAProxy внутри сервера из реестра.</p>
             </>}
             {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}

@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { kinds } from '../shared/flow.js';
 import { services, members } from '../shared/flow-servers.js';
-import { Action, Form, Modal, useDialogs } from './ui.jsx';
+import { Action, Form, Modal, api, enc, useDialogs } from './ui.jsx';
 import { Icon } from './flow-icons.jsx';
 import { replaceBlock, removalMessage, removeBlock } from './flow-data.js';
 import { removeServer, serviceBlock } from './flow-servers.js';
@@ -43,7 +43,46 @@ export function ServicePicker({ graph, box: selected, kind, open, close }) {
   </Modal>;
 }
 
-export function ServerDialog({ block, graph, servers, update, close }) {
+function HaproxyConfig({ serverId }) {
+  const [result, setResult] = useState(null);
+  const [error, fail] = useState('');
+  const [request, refresh] = useState(0);
+  const [path, select] = useState('');
+  useEffect(() => {
+    let active = true;
+    api('/servers/' + enc(serverId) + '/haproxy-config')
+      .then(data => { if (active) setResult(data); })
+      .catch(e => { if (active) fail(e.message); });
+    return () => { active = false; };
+  }, [serverId, request]);
+  const file = result?.files.find(f => f.path === path) || result?.files[0];
+  const loading = !result && !error;
+  return <section className="ha-config" aria-label="Конфигурация HAProxy">
+    <div className="row between">
+      <strong>Конфигурация на сервере</strong>
+      <button type="button" disabled={loading} onClick={() => {
+        setResult(null); fail(''); refresh(n => n + 1);
+      }}>Обновить</button>
+    </div>
+    {loading && <p role="status">Читаем haproxy.cfg по SSH…</p>}
+    {error && <p role="alert" className="bad">{error}</p>}
+    {file && <>
+      <div className="ha-file">
+        {result.files.length > 1 ? <select aria-label="Файл конфигурации" value={file.path} onChange={e => select(e.target.value)}>
+          {result.files.map(item => <option key={item.path}>{item.path}</option>)}
+        </select> : <code>{file.path}</code>}
+        <small>Только чтение · {new Date(result.readAt).toLocaleTimeString('ru-RU')}</small>
+      </div>
+      {file.content ? <pre key={file.path} tabIndex={0} aria-label="Содержимое haproxy.cfg">{
+        file.content.length > 65536 ? file.content : file.content
+          .split(/^((?:global|defaults|frontend|backend|listen|resolvers|userlist|peers|cache|program|mailers|ring|log-forward)\b.*)$/m)
+          .map((text, i) => i % 2 ? <strong key={i}>{text}</strong> : text)
+      }</pre> : <p>Файл пуст.</p>}
+    </>}
+  </section>;
+}
+
+export function ServerDialog({ block, graph, servers, update, close, demo }) {
   const { ask } = useDialogs();
   const [value, set] = useState(block);
   const box = value.kind === 'server';
@@ -68,21 +107,31 @@ export function ServerDialog({ block, graph, servers, update, close }) {
       </div>
     </Modal>;
   }
-  return <Modal title={kinds[value.kind]} close={close}>
-    <Form onSave={() => update(replaceBlock(graph, value))}>
+  const haproxy = value.kind === 'haproxy';
+  const server = servers.find(s => s.id === parent?.serverId);
+  return <Modal title={kinds[value.kind]} wide={haproxy} close={close}>
+    <Form className={haproxy ? 'stack ha-form' : undefined} onSave={() => {
+      if (edit && value === block) return close();
+      update(replaceBlock(graph, value));
+    }}>
       {box ? <>
         <label>Сервер из реестра<select required value={value.serverId}
           onChange={e => set({ ...value, serverId: e.target.value })}><option disabled value="">Выберите сервер</option>
           {available.map(s => <option key={s.id} value={s.id}>{s.name && s.name !== s.host ? s.name + ' · ' : ''}{s.host}</option>)}</select></label>
         {!available.length && <p>Добавьте сервер в разделе «Серверы» или выберите уже размещённый на схеме.</p>}
       </> : <small>Сервер · {parent?.name}</small>}
-      {!box && <label>Название<input required maxLength={64} value={value.name} onChange={e => set({ ...value, name: e.target.value })}/></label>}
-      {value.kind === 'web' && <label>Программа<select value={value.engine} onChange={e => set({ ...value, engine: e.target.value })}>
-        <option value="nginx">Nginx</option><option value="caddy">Caddy</option></select></label>}
-      {!box && <label>Порт прослушивания<input type="number" min="1" max="65535" required value={value.port || ''}
-        onChange={e => set({ ...value, port: Number(e.target.value) })} /></label>}
+      {!box && <div className={haproxy ? 'cols' : 'stack'}>
+        <label>Название<input required maxLength={64} value={value.name} onChange={e => set({ ...value, name: e.target.value })}/></label>
+        {value.kind === 'web' && <label>Программа<select value={value.engine} onChange={e => set({ ...value, engine: e.target.value })}>
+          <option value="nginx">Nginx</option><option value="caddy">Caddy</option></select></label>}
+        <label>Порт прослушивания<input type="number" min="1" max="65535" required value={value.port || ''}
+          onChange={e => set({ ...value, port: Number(e.target.value) })} /></label>
+      </div>}
       {conflict && <p className="fb-warn">Этот порт также указан у «{conflict.name}».</p>}
-      <small>{value.kind === 'haproxy' ? 'Правила SNI задаются на исходящих связях. Публикация общая для всех включённых HAProxy.' :
+      {haproxy && (demo || !server || server.legacy
+        ? <small>{demo ? 'В примере нет доступа к файлам сервера.' : 'Для просмотра haproxy.cfg нужен сервер с SSH-подключением в реестре.'}</small>
+        : <HaproxyConfig key={server.id} serverId={server.id} />)}
+      <small>{haproxy ? 'Правила SNI задаются на исходящих связях. Кнопка «Готово» сохраняет только схему.' :
         'Изменения сохраняются только на схеме.'}</small>
       <div className="row actions">
         {edit && <Action className="danger" onClick={async () => {

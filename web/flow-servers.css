@@ -18,3 +18,18 @@
 .vps-box:has(.vps-add)::before { content:""; position:absolute; inset:75px 12px 56px; border-radius:12px; background:radial-gradient(#334961 1px,transparent 1px) 0 0/16px 16px,#101c2a; pointer-events:none }
 .studio .react-flow__node-server { border:none; padding:0; background:none }
 .vps-box.vps-raised { box-shadow:0 14px 32px #050c1970; border-color:#91c7ff }
+
+.ha-form,.ha-config { grid-template-columns:minmax(0,1fr) }
+.ha-form .react-fieldset { gap:12px; grid-template-columns:minmax(0,1fr) }
+.ha-config { display:grid; gap:9px; overflow-wrap:anywhere }
+.ha-config .row button { min-height:30px; padding:5px 10px }
+.ha-file { display:flex; align-items:center; justify-content:space-between; gap:6px 16px; flex-wrap:wrap }
+.ha-file code { color:#c5d9f5; font-size:12px }
+.ha-file small { color:#9cb0c8 }
+.ha-config pre { max-height:clamp(185px,calc(100dvh - 455px),530px); white-space:pre; tab-size:4; font-size:13px; line-height:1.6; overscroll-behavior:contain; user-select:text }
+.ha-config pre:focus-visible { outline:2px solid var(--accent) }
+.ha-config pre strong { color:#9dccff; font-weight:650 }
+@media (max-width:640px) {
+  .ha-config pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:clamp(160px,calc(100dvh - 565px),420px) }
+  .ha-form .cols { gap:9px }
+}
