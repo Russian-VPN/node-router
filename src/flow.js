@@ -1,3 +1,4 @@
+import { withServerNames } from '../shared/flow-servers.js';
 import { migrateDns } from '../shared/flow-domains.js';
 import { lookupDns } from './flow-dns.js';
 import { createHash } from 'node:crypto';
@@ -65,11 +66,13 @@ export function flowRoutes(api, listServers) {
       throw error;
     }
   });
+  const inventory = async () => (await listServers()).map(({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }) =>
+    ({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }));
+  api.get('/flow/servers', async (_req, res) => res.json(await inventory()));
   api.get('/flow', async (_req, res) => {
-    const servers = (await listServers()).map(({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }) =>
-      ({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }));
+    const servers = await inventory();
     const { graph, revision, history } = read();
-    return res.json({ graph: activeGraph(graph), revision, servers, history: history.map(({ revision, date }) => ({ revision, date })) });
+    return res.json({ graph: withServerNames(activeGraph(graph), servers), revision, servers, history: history.map(({ revision, date }) => ({ revision, date })) });
   });
   api.get('/flow/history/:revision', (req, res) => {
     const entry = read().history.find(item => String(item.revision) === req.params.revision);

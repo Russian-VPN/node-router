@@ -18,7 +18,7 @@ export function ServerNode({ data }) {
     <div className="vps-head">
       <button className="vps-toggle" aria-expanded={!node.collapsed} onClick={toggle}>
         <Icon name="server" />
-        <span><strong>{node.name}</strong><small>{host || 'Нет в реестре'} · {count} {unit}</small></span>
+        <span><strong title={node.name}>{node.name}</strong><small>{host !== node.name && (host || 'Нет в реестре') + ' · '}{count} {unit}</small></span>
         <b aria-hidden="true">{node.collapsed ? '＋' : '−'}</b>
       </button>
       <button className="nodrag vps-settings" aria-label={'Настройки сервера ' + node.name}
@@ -29,7 +29,8 @@ export function ServerNode({ data }) {
   </div>;
 }
 
-export function ServicePicker({ graph, box, kind, open, close }) {
+export function ServicePicker({ graph, box: selected, kind, open, close }) {
+  const box = graph.nodes.find(n => n.id === selected?.id);
   const boxes = graph.nodes.filter(n => n.kind === 'server');
   return <Modal title={box ? 'Добавить сервис · ' + box.name : 'Выберите сервер'} close={close}>
     <div className="studio-list">
@@ -45,21 +46,36 @@ export function ServerDialog({ block, graph, servers, update, close }) {
   const { ask } = useDialogs();
   const [value, set] = useState(block);
   const box = value.kind === 'server';
-  const edit = graph.nodes.some(n => n.id === block.id);
+  const edit = graph.nodes.find(n => n.id === block.id);
   const available = servers.filter(s => !graph.nodes.some(n => n.serverId === s.id && n.id !== block.id));
   const parent = graph.nodes.find(n => n.id === value.parent);
   const conflict = parent && members(graph, parent.id).find(n => n.id !== value.id && n.port === value.port);
+  if (box && edit) {
+    const server = servers.find(s => s.id === block.serverId);
+    return <Modal title={kinds.server} close={close}>
+      <div className="stack">
+        <strong>{edit.name}</strong>
+        {server?.name && server.name !== server.host && <span>{server.host}</span>}
+        <small>{server ? 'Изменить имя можно в разделе «Серверы».' : 'Нет в реестре'}</small>
+        <div className="row actions">
+          <Action className="danger" onClick={async () => {
+            if (await ask('Удалить со схемы сервер, все его сервисы и связи? Запись в реестре останется.'))
+              update(removeServer(graph, block.id));
+          }}>Убрать со схемы</Action>
+          <button type="button" onClick={close}>Готово</button>
+        </div>
+      </div>
+    </Modal>;
+  }
   return <Modal title={kinds[value.kind]} close={close}>
     <Form onSave={() => update(replaceBlock(graph, value))}>
       {box ? <>
-        <label>Сервер из реестра<select required disabled={edit} value={value.serverId} onChange={e => {
-          const selected = servers.find(s => s.id === e.target.value);
-          set({ ...value, serverId: selected.id, name: (selected.name || selected.host).slice(0,64) });
-        }}><option disabled value="">Выберите сервер</option>
-          {available.map(s => <option key={s.id} value={s.id}>{s.name} · {s.host}</option>)}</select></label>
+        <label>Сервер из реестра<select required value={value.serverId}
+          onChange={e => set({ ...value, serverId: e.target.value })}><option disabled value="">Выберите сервер</option>
+          {available.map(s => <option key={s.id} value={s.id}>{s.name && s.name !== s.host ? s.name + ' · ' : ''}{s.host}</option>)}</select></label>
         {!available.length && <p>Добавьте сервер в разделе «Серверы» или выберите уже размещённый на схеме.</p>}
       </> : <small>Сервер · {parent?.name}</small>}
-      <label>Название<input required maxLength={64} value={value.name} onChange={e => set({ ...value, name: e.target.value })}/></label>
+      {!box && <label>Название<input required maxLength={64} value={value.name} onChange={e => set({ ...value, name: e.target.value })}/></label>}
       {value.kind === 'web' && <label>Программа<select value={value.engine} onChange={e => set({ ...value, engine: e.target.value })}>
         <option value="nginx">Nginx</option><option value="caddy">Caddy</option></select></label>}
       {!box && <label>Порт прослушивания<input type="number" min="1" max="65535" required value={value.port || ''}
@@ -69,8 +85,7 @@ export function ServerDialog({ block, graph, servers, update, close }) {
         'Изменения сохраняются только на схеме.'}</small>
       <div className="row actions">
         {edit && <Action className="danger" onClick={async () => {
-          if (await ask(box ? 'Удалить со схемы сервер, все его сервисы и связи? Запись в реестре останется.' : removalMessage(graph, block)))
-            update((box ? removeServer : removeBlock)(graph, value.id));
+          if (await ask(removalMessage(graph, block))) update(removeBlock(graph, value.id));
         }}>Удалить</Action>}
         <button type="button" onClick={close}>Отмена</button><button className="primary">Готово</button>
       </div>

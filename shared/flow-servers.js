@@ -6,6 +6,18 @@ export const localLink = (a, b) => !!a?.parent && a.parent === b?.parent;
 export const visualLink = (a, b) => localLink(a, b) || decorative(a) || decorative(b);
 export const members = (graph, id) => graph.nodes.filter(n => n.parent === id);
 
+// Server labels are derived from inventory. A rename must not edit the draft
+// or make undo restore an obsolete label. Services keep their own names.
+export function withServerNames(graph, servers) {
+  const names = new Map(servers.map(s => [s.id, s.name || s.host]));
+  const nodes = graph.nodes.map(node => {
+    if (node.kind !== 'server') return node;
+    const name = names.get(node.serverId) || 'Сервер · ' + node.serverId;
+    return node.name === name ? node : { ...node, name };
+  });
+  return { ...graph, nodes };
+}
+
 export function serviceGraph(graph, servers) {
   const index = new Map(graph.nodes.map(n => [n.id, n]));
   const registry = new Map(servers.map(s => [s.id, s]));

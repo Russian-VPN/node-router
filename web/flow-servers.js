@@ -139,8 +139,7 @@ export function groupAssigned(graph, servers) {
     const server = matches[0];
     let box = [...graph.nodes, ...boxes].find(n => n.serverId === server.id);
     if (!box) {
-      box = { ...newBlock('server', crypto.randomUUID(), node.x, node.y), serverId: server.id,
-        name: (server.name || server.host).slice(0,64) };
+      box = { ...newBlock('server', crypto.randomUUID(), node.x, node.y), serverId: server.id };
       boxes.push(box);
     }
     owner.set(node.id, box.id);

@@ -1,11 +1,11 @@
 import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
 import { groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
-import { members, services, localLink, visualLink, decorative } from '../shared/flow-servers.js';
+import { members, services, localLink, visualLink, decorative, withServerNames } from '../shared/flow-servers.js';
 import { DnsDialog, checkDns } from './flow-dns.jsx';
 import { dnsStatus } from '../shared/flow-dns.js';
 import { blockHelp, usePaletteHelp } from './flow-help.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Background, BaseEdge, Controls, getSmoothStepPath, Handle, MarkerType, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import './flow.css';
@@ -146,7 +146,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     }
     const same = graph.nodes.filter(n => n.kind === kind);
     const block = newBlock(kind, crypto.randomUUID(), Math.round(point.x) - 105, Math.round(point.y) - 35);
-    if (same.length) {
+    if (same.length && kind !== 'server') {
       const suffix = '-' + (same.length + 1);
       block.name += ' ' + (same.length + 1);
       if (block.tag) block.tag += suffix;
@@ -236,8 +236,31 @@ function Editor({ initial, onPending }) {
   const [full, expand] = useState(false);
   const lock = useRef(false);
   const [raised, raise] = useState(null);
-  const graph = example || draft;
-  const servers = example ? sampleServers : saved.servers;
+  const [inventory, setInventory] = useState(initial.servers);
+  const servers = example ? sampleServers : inventory;
+  const graph = useMemo(() => withServerNames(example || draft, servers), [example, draft, servers]);
+  useEffect(() => {
+    let active = true, pending = false;
+    async function refresh() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const next = await api('/flow/servers');
+        if (active) setInventory(old => JSON.stringify(old) === JSON.stringify(next) ? old : next);
+      } catch {
+        // Keep the last known inventory during a temporary outage.
+      } finally { pending = false; }
+    }
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const timer = setInterval(refresh, 30000);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+      clearInterval(timer);
+    };
+  }, []);
   const dnsNames = example ? '' : [...new Set(graph.edges.flatMap(edgeHosts).filter(Boolean))].sort().join(',');
   useEffect(() => {
     if (!dnsNames) return;
@@ -256,7 +279,7 @@ function Editor({ initial, onPending }) {
         next = setCollapsed(next, modal.block.parent, false);
       }
     }
-    undo(stack => stack.slice(-19).concat(graph));
+    undo(stack => stack.slice(-19).concat(example || draft));
     if (example) setExample(next);
     else setDraft(next);
     close();

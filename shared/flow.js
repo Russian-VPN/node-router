@@ -1,5 +1,5 @@
 import { parseDomains } from './flow-domains.js';
-import { services, decorative, localLink, visualLink, serviceGraph } from './flow-servers.js';
+import { services, decorative, localLink, visualLink, serviceGraph, withServerNames } from './flow-servers.js';
 import { dnsName, dnsIp } from './flow-dns.js';
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
 export const kinds = {
@@ -18,9 +18,9 @@ export const fields = {
 export const byPriority = (a, b) => b.priority - a.priority;
 
 export function newBlock(kind, id, x, y) {
+  if (kind === 'server') return { id, kind, serverId: '', collapsed: false, x, y };
   const node = { id, kind, name: kinds[kind], x, y };
   if (router(kind)) Object.assign(node, { servers: [], port: 443, inbound: 'entry-in', tag: 'transit', sni: '' });
-  if (kind === 'server') Object.assign(node, { serverId: '', collapsed: false });
   if (kind === 'web') Object.assign(node, { engine: 'nginx', port: 80 });
   if (kind === 'panel') node.port = 3000;
   if (kind === 'dns') Object.assign(node, { domain: '', ip: '' });
@@ -58,13 +58,14 @@ function parseNode(raw) {
   check(isObject(n) && typeof n.kind === 'string' && Object.hasOwn(kinds, n.kind), 'Неизвестный блок');
   check(validTag(n.id) && (fixed(n.kind) ? n.id === n.kind : !fixed(n.id)), 'Неверный идентификатор блока');
   check([n.x, n.y].every(v => Number.isFinite(v) && Math.abs(v) <= 100000), 'Проверьте положение блока');
-  check(typeof n.name === 'string' && n.name.trim() && n.name.length <= (n.kind === 'dns' ? 253 : 64) && !/\p{Cc}/u.test(n.name), 'Укажите название блока до 64 символов');
   const node = newBlock(n.kind, n.id, Math.round(n.x), Math.round(n.y));
-  node.name = n.name.trim();
   if (n.kind === 'server') {
     check(validTag(n.serverId), 'Выберите сервер из реестра');
     node.serverId = n.serverId;
     node.collapsed = n.collapsed === true;
+  } else {
+    check(typeof n.name === 'string' && n.name.trim() && n.name.length <= (n.kind === 'dns' ? 253 : 64) && !/\p{Cc}/u.test(n.name), 'Укажите название блока до 64 символов');
+    node.name = n.name.trim();
   }
   if (n.parent !== undefined || decorative(n)) {
     check(services.includes(n.kind) && validTag(n.parent), 'Поместите сервис внутрь сервера');
@@ -258,6 +259,7 @@ export function xrayRule(node, edge, destination) {
 }
 
 export function planRouting(draft, servers, proxies = []) {
+  draft = withServerNames(draft, servers);
   const graph = serviceGraph(draft, servers);
   const index = new Map(graph.nodes.map(n => [n.id, n]));
   const registry = new Map(servers.map(s => [s.id, s]));

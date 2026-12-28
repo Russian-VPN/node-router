@@ -29,6 +29,7 @@ function fixture(servers = sampleServers) {
   const run = async (path, body, params) => handlers[path]({ body, params }, { json: value => value });
   return {
     get: () => run('GET/flow'),
+    servers: () => run('GET/flow/servers'),
     put: (graph, revision = 0) => run('PUT/flow', { graph, revision }),
     history: revision => run('GET/flow/history/:revision', {}, { revision: String(revision) }),
     preview: (revision = 1) => run('POST/flow/preview', { revision }),
@@ -61,6 +62,41 @@ test('opening a saved DNS path leaves storage intact and the next edit preserves
   await api.put(graph, revision);
   assert.deepEqual(await api.history(42), original);
   assert.deepEqual((await api.get()).graph, parseGraph(graph));
+});
+
+test('VPS names follow inventory without edits to the saved draft or service labels', async () => {
+  const server = { id: 'vps', name: 'Berlin', host: '192.0.2.6', credential: 'secret' };
+  const servers = [server];
+  const api = fixture(servers);
+  const graph = emptyGraph();
+  graph.nodes.push({ ...newBlock('server', 'box', 100, 0), serverId: server.id, name: 'Old alias' },
+    { ...newBlock('web', 'site', 0, 0), name: 'Landing', parent: 'box' });
+  graph.edges.push({ ...link('gateway', 'box'), endpoints: [{ host: 'edge.example.org', port: 443 }] });
+  config.set('flow-studio', { graph, revision: 7, history: [] });
+  const box = g => g.nodes.find(n => n.id === 'box');
+  const first = await api.get();
+  assert.equal(box(first.graph).name, 'Berlin');
+  server.name = 'N'.repeat(120);
+  server.host = '192.0.2.7';
+  const [fresh] = await api.servers();
+  assert.equal(fresh.name, server.name);
+  assert.equal(fresh.host, server.host);
+  assert.ok(!('credential' in fresh));
+  const renamed = await api.get();
+  assert.equal(box(renamed.graph).name, server.name);
+  assert.equal(renamed.graph.nodes.find(n => n.id === 'site').name, 'Landing');
+  const plan = await api.preview(7);
+  assert.equal(plan.endpoints[0].name, server.name);
+  assert.ok(plan.issues.some(i => i.message.startsWith(server.name + ' · ')));
+  assert.equal(box(config.get('flow-studio').graph).name, 'Old alias');
+  await api.put(first.graph, 7);
+  assert.ok(!('name' in box(config.get('flow-studio').graph)));
+  assert.equal(box((await api.get()).graph).name, server.name);
+  server.name = '';
+  assert.equal(box((await api.get()).graph).name, server.host);
+  servers.length = 0;
+  assert.equal(box((await api.get()).graph).serverId, 'vps');
+  assert.ok((await api.preview(8)).issues.some(i => i.message.includes('отсутствует в реестре')));
 });
 
 test('palette and sample retain CDN and blocking but exclude retired exits', () => {
