@@ -28,7 +28,6 @@ function CategoryPicker({ selected, change }) {
   </div>;
 }
 
-const summary = edge => edge.conditions.map(c => fields[c.type] + ' · ' + c.values.join(', ')).join(' + ');
 function AddressField({ graph, servers, to, value, change, proxy, demo }) {
   const domains = domainList(graph);
   const server = targetHost(graph, servers, to);
@@ -178,7 +177,7 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
         {rows.length < Object.keys(fields).length && <button type="button" onClick={() => set([...rows, { type: Object.keys(fields).find(k => !rows.some(r => r.type === k)), text: '' }])}>＋ Добавить условие</button>}
         <p>Значения внутри поля и списки GeoSite и доменов объединяются по «ИЛИ». Разные поля Xray должны совпасть вместе.</p>
       </>}
-      {node && end && <div className="studio-summary">{node.name} → {end.name}<p>{visual ? 'Только на схеме · конфигурация не изменится' : conditional ? summary(next) : 'Без условий'}</p></div>}
+      {visual && <small>Только на схеме · конфигурация не изменится</small>}
       <div className="row actions">
         {edit && <button type="button" className="danger" onClick={() => update(without)}>Удалить связь</button>}
         <button type="button" onClick={close}>Отмена</button><button className="primary">{edit ? 'Готово' : 'Создать связь'}</button>
