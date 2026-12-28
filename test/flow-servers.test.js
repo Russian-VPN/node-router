@@ -24,7 +24,7 @@ function example() {
 test('VPS owns Xray binding and domain routing preserves independent SNI', () => {
   const graph = example();
   assert.deepEqual(graph.nodes.find(n => n.id === 'xray').servers, ['b']);
-  assert.ok(!blockTabs('remna', 'two').includes('servers'));
+  assert.deepEqual(blockTabs('remna'), ['general', 'config', 'hosts']);
   const plan = planRouting(graph, servers);
   assert.deepEqual(plan.issues, []);
   assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:'node.example.org', port:9000 }]);

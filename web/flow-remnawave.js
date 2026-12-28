@@ -19,6 +19,18 @@ export function blockBindings(panel, block, servers) {
   return addresses.map(host => binding(panel, host, block.inbound, block.remnaId));
 }
 
+// Several nodes can share a profile. Only hosts need a matching active inbound.
+export function nodeResources(panel, refs) {
+  const profiles = new Map();
+  const hosts = new Map();
+  for (const { profile, inbound } of refs) {
+    if (!profile) continue;
+    profiles.set(profile.uuid, profile);
+    for (const host of hostsFor(panel, profile, inbound)) hosts.set(host.uuid, host);
+  }
+  return { profiles: [...profiles.values()], hosts: [...hosts.values()] };
+}
+
 export function hostsFor(panel, profile, inbound) {
   if (!profile || !inbound) return [];
   return panel.hosts.filter(h => h.profileId === profile.uuid && h.inboundId === inbound.uuid);

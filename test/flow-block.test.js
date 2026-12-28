@@ -2,12 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kinds, newBlock, emptyGraph } from '../shared/flow.js';
 import { sampleGraph, sampleServers, link } from '../web/flow-data.js';
-import { blockTabs, sections, inspectBlock, serverCards, inboundSection } from '../web/flow-block.js';
+import { blockTabs, sections, inspectBlock, serverCards } from '../web/flow-block.js';
 import { chooseNode } from '../web/flow-remnawave.js';
 
-test('node sections follow the demonstration and other blocks only expose relevant controls', () => {
-  assert.deepEqual(blockTabs('remna'), ['servers', 'mode', 'connection', 'protection', 'sniffing',
-    'traffic', 'fallbacks', 'network']);
+test('Remnawave Node has three tabs and the remaining blocks keep their own controls', () => {
+  assert.deepEqual(blockTabs('remna').map(key => sections[key]), ['Основное', 'Конфигурация', 'Хосты']);
   assert.equal(kinds.remna, 'Remnawave Node');
   assert.ok(!kinds.entry && !kinds.transit);
   assert.deepEqual(blockTabs('internet'), []);
@@ -26,9 +25,9 @@ test('a field on an inactive tab can prevent saving and identifies the section t
   const graph = sampleGraph();
   const before = structuredClone(graph);
   for (const [kind, patch, tab] of [
-    ['remna', { name: '  ' }, 'servers'], ['remna', { port: 65536 }, 'connection'],
-    ['remna', { sni: 'https://invalid' }, 'protection'], ['remna', { inbound: '' }, 'connection'],
-    ['remna', { tag: 'bad tag' }, 'traffic'], ['cdn', { host: '' }, 'connection'],
+    ['remna', { name: '  ' }, 'general'], ['remna', { port: 65536 }, 'general'],
+    ['remna', { sni: 'https://invalid' }, 'general'], ['remna', { inbound: '' }, 'general'],
+    ['remna', { tag: 'bad tag' }, 'general'], ['cdn', { host: '' }, 'connection'],
     ['haproxy', { address: 'invalid' }, 'general'],
   ]) {
     const node = graph.nodes.find(n => n.kind === kind) || newBlock(kind, 'new', 0, 0);
@@ -62,7 +61,7 @@ test('an unfinished draft remains editable and warns about missing targets and S
   graph.edges.push(link('gateway', ha.id), link(ha.id, entry.id), link(entry.id, 'internet'));
   const { issues, next } = inspectBlock(graph, entry, []);
   assert.ok(next);
-  assert.deepEqual(issues.map(i => i.tab), ['servers', 'protection']);
+  assert.deepEqual(issues.map(i => i.tab), ['general', 'general']);
   const assigned = inspectBlock(graph, { ...entry, sni: 'vpn.example.org', backend: '192.0.2.8' }, []);
   assert.deepEqual(assigned.issues, []);
 });
@@ -78,42 +77,20 @@ test('one server card per unique match and no automatic SSH binding for ambiguou
   assert.equal(serverCards(null, sampleServers).length, sampleServers.length);
 });
 
-test('profile edits affect only the chosen fragment and preserve unrelated settings', () => {
-  const config = {
-    inbounds: [{ tag: 'IN', settings: { clients: [{ id: 'keep' }] }, streamSettings: { network: 'tcp', security: 'tls' } },
-      { tag: 'OTHER', sniffing: { enabled: true } }], outbounds: [{ tag: 'DIRECT' }], routing: { rules: [] },
+test('profile warnings point to configuration while port and inbound issues stay on general', () => {
+  const graph = emptyGraph();
+  const node = { ...newBlock('remna', 'node', 0, 0), backend: '192.0.2.2', inbound: 'in' };
+  graph.nodes.push(node);
+  graph.edges.push(link('gateway', node.id), link(node.id, 'internet'));
+  const inbound = { uuid: 'active', tag: 'in', port: 9000 };
+  const panel = {
+    nodes: [{ name: 'Test', address: node.backend, profileId: 'p', ips: [], inbounds: [inbound] }],
+    profiles: [{ uuid: 'p', inbounds: [inbound], outbounds: [] }],
   };
-  const before = structuredClone(config);
-  const net = inboundSection(config, 'IN', 'network').replace({ mark: 4 });
-  const sniff = inboundSection(net, 'IN', 'sniffing').replace({ enabled: true });
-  const next = inboundSection(sniff, 'IN', 'fallbacks').replace([{ dest: 8080 }]);
-  assert.deepEqual(next.inbounds[0].streamSettings, { network: 'tcp', security: 'tls', sockopt: { mark: 4 } });
-  assert.deepEqual(next.inbounds[0].settings, { clients: [{ id: 'keep' }], fallbacks: [{ dest: 8080 }] });
-  assert.deepEqual(next.inbounds[0].sniffing, { enabled: true });
-  assert.deepEqual(next.inbounds[1], before.inbounds[1]);
-  assert.deepEqual(config, before);
-  assert.throws(() => inboundSection(config, 'MISSING', 'protection'));
-  assert.throws(() => inboundSection({ inbounds: [{ tag: 'IN' }, { tag: 'IN' }] }, 'IN', 'protection'));
-  assert.throws(() => inboundSection(config, 'IN', 'network').replace(null));
-  assert.throws(() => inboundSection(config, 'IN', 'fallbacks').replace([1]));
-});
-
-test('Remnawave Node tabs expose the active inbound JSON and reflect overlapping socket changes', () => {
-  const settings = { network: 'tcp', sockopt: { mark: 9 } };
-  const config = { inbounds: [{ tag: 'IN', streamSettings: settings, sniffing: { enabled: true } }] };
-  for (const [tab, path, expected] of [
-    ['protection', 'streamSettings', settings],
-    ['network', 'streamSettings.sockopt', { mark: 9 }],
-    ['sniffing', 'sniffing', { enabled: true }],
-    ['fallbacks', 'settings.fallbacks', []],
-  ]) {
-    assert.ok(blockTabs('remna', 'server').includes(tab));
-    const section = inboundSection(config, 'IN', tab);
-    assert.equal(section.path, path);
-    assert.deepEqual(section.original, expected);
+  for (const tag of ['in', 'other']) {
+    const { issues } = inspectBlock(graph, { ...node, inbound: tag }, [], panel);
+    assert.deepEqual(issues.map(i => i.tab), ['general', 'config']);
+    assert.match(issues[0].message, tag === 'in' ? /порт Xray/ : /не активен/);
+    assert.match(issues[1].message, /нет выхода/);
   }
-  const next = inboundSection(config, 'IN', 'network').replace({ mark: 10 });
-  assert.notDeepEqual(inboundSection(next, 'IN', 'protection').original, settings);
-  assert.equal(inboundSection(next, 'IN', 'protection').original.sockopt.mark, 10);
-  assert.equal(settings.sockopt.mark, 9);
 });

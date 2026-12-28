@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newBlock, emptyGraph, parseGraph } from '../shared/flow.js';
 import { link } from '../web/flow-data.js';
-import { binding, blockBindings, chooseNode, internetExits, hostsFor, hostsForProxy, selectedHost, sourceProfiles } from '../web/flow-remnawave.js';
+import { binding, blockBindings, nodeResources, chooseNode, internetExits, hostsFor, hostsForProxy, selectedHost, sourceProfiles } from '../web/flow-remnawave.js';
 
 const profile = { uuid: 'prod', name: 'Production', inbounds: [
   { uuid: 'a', tag: 'ENTRY', port: 9000 }, { uuid: 'b', tag: 'OTHER', port: 8443 },
@@ -88,4 +88,13 @@ test('Internet routes use only common exits and preserve the case of direct', ()
   const multiple = { profiles:[profile,other], nodes:[first,{ ...second,profileId:'other' }] };
   const registry = [...servers, { id:'second',host:second.address }];
   assert.deepEqual(internetExits(multiple, { ...entry,servers:['ssh','second'] }, registry), { tags:['BLOCK'],preferred:'' });
+});
+
+test('node tabs show each assigned profile once, independent of the selected inbound, and only related hosts', () => {
+  const a = binding(panel, first.address, 'ENTRY');
+  const b = binding(panel, second.address, 'ENTRY');
+  const missing = binding(panel, first.address, 'OTHER');
+  assert.deepEqual(nodeResources(panel, [a, b, {}]), { profiles: [profile], hosts: panel.hosts.slice(0, 2) });
+  assert.deepEqual(nodeResources(panel, [missing]), { profiles: [profile], hosts: [] });
+  assert.deepEqual(nodeResources(panel, [{}]), { profiles: [], hosts: [] });
 });

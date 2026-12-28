@@ -81,29 +81,26 @@ function ProfileDialog({ panel, profile, saved, close, routing, revision, initia
   </Modal>;
 }
 
-export function ProfileForm({ panel, profile, saved, routing, revision, fragment, original, text, edit, setSaving, conflict }) {
+export function ProfileForm({ panel, profile, saved, routing, revision, original, text, edit, setSaving, conflict }) {
   const save = useSave(panel, 'profiles', profile, saved);
   const affected = names(profile.nodes);
   return <Form onSave={async () => {
     if (conflict) return;
     let config;
     try { config = JSON.parse(text); } catch { throw new Error('Некорректный JSON. Проверьте кавычки, скобки и запятые.'); }
-    if (fragment) config = fragment.replace(config);
     if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Ожидается объект конфигурации Xray');
     const sections = [...new Set([...Object.keys(profile.config), ...Object.keys(config)])]
       .filter(k => pretty(config[k]) !== pretty(profile.config[k]));
     if (!sections.length) throw new Error('Нет изменений');
     setSaving(true);
     try {
-      await save({ config, flowRevision: revision }, 'Профиль «' + profile.name + '» · ' + (fragment?.title || sections.join(', ')) +
+      await save({ config, flowRevision: revision }, 'Профиль «' + profile.name + '» · ' + sections.join(', ') +
         '\nЗатронутые ноды (' + profile.nodes.length + ') — ' + affected + '. Возможен перерыв связи.');
     } finally { setSaving(false); }
   }}>
-    {fragment && <strong>{profile.name} · {fragment.tag} · <code>{fragment.path}</code></strong>}
-    {fragment?.listen && <small>Адрес прослушивания · {fragment.listen}</small>}
     <p>Ноды ({profile.nodes.length}) · {affected}</p>
     {routing && text !== original && <p className="good">Добавлено правил из Flow Studio — {routing.rules.length}. Они идут после существующих правил. Проверьте порядок и все ноды этого профиля.</p>}
-    {conflict && <p role="alert" className="bad">Этот раздел изменился в Remnawave. Скопируйте правки и загрузите актуальный JSON.</p>}
+    {conflict && <p role="alert" className="bad">Профиль изменился в Remnawave. Скопируйте правки и загрузите актуальный JSON.</p>}
     <label>Конфигурация JSON · может содержать секреты
       <textarea className="rw-json" spellCheck={false} autoComplete="off" value={text} onChange={e => edit(e.target.value)} />
     </label>

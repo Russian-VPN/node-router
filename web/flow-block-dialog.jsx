@@ -12,15 +12,10 @@ import { blockTabs, inspectBlock, sections, serverCards } from './flow-block.js'
 import './flow-block.css';
 
 const hints = {
-  servers: 'Выберите физические серверы, на которых будет работать этот участок Flow.',
   general: 'Укажите название и параметры блока на схеме.',
-  mode: 'Используйте параметры активного входа или задайте тег и порт вручную.',
+  config: 'Полный JSON профиля Xray. Изменения затронут все ноды с этим профилем.',
   connection: 'Проверьте адрес, порт и параметры подключения.',
-  protection: 'Укажите имя для маршрутизации HAProxy и сверьте настройки защиты входа Xray.',
-  sniffing: 'Xray может определить домен из трафика и использовать его в правилах маршрутизации.',
   traffic: 'Условные маршруты проверяются по убыванию приоритета. Основной маршрут идёт последним.',
-  fallbacks: 'Запасные маршруты входа Xray определяют, куда направлять соединения, которые не прошли обработку протоколом.',
-  network: 'Сверьте адреса серверов и сетевые параметры входа Xray.',
   hosts: 'Проверьте публичные адреса, порты и хосты в Remnawave.',
 };
 
@@ -150,7 +145,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   };
   const json = { drafts, setDrafts, setSaving, saved };
   const [query, search] = useState('');
-  const tabs = blockTabs(node.kind, node.parent);
+  const tabs = blockTabs(node.kind);
   const box = graph.nodes.find(n => n.id === node.parent);
   const host = servers.find(s => s.id === box?.serverId)?.host;
   const candidates = host ? ready?.nodes.filter(n => matches(n, host)) || [] : [];
@@ -168,7 +163,6 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const result = inspectBlock(graph, node, servers, ready);
   const { issues } = result;
   const refs = ready ? blockBindings(ready, node, servers) : [];
-  const active = refs.length === 1 && refs[0].inbounds?.length === 1 ? refs[0].inbounds[0] : null;
   const input = (key, label, placeholder) => <label>{label}
     <input value={node[key] ?? ''} maxLength={key === 'name' ? 64 : 253}
       placeholder={placeholder} onChange={e => change({ [key]: e.target.value })} /></label>;
@@ -178,21 +172,22 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
       (demo ? 'В примере используются вымышленные серверы. Настройки Xray доступны в рабочей схеме.'
         : panel?.connected ? 'Загрузка данных панели…' : 'Для работы с профилями и хостами подключите API-токен в разделе «Remnawave».')}</p></div>;
   const title = kinds[node.kind];
+  const hint = node.servers && tab === 'general' ? 'Выберите вход из профиля или укажите тег и порт вручную.'
+    : node.servers && tab === 'hosts' ? 'Хосты выбранного входа Remnawave.' : hints[tab];
   const heading = <div className="fb-heading">
     <i><Icon name={node.kind} /></i>
-    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + box.name : node.servers ? 'Настройте сервер, подключение, защиту и маршруты ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
+    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + box.name + (host ? ' · ' + host : '') : node.servers ? 'Настройте сервер и профиль ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
   </div>;
   return <Modal wide title={title} heading={heading} close={() => finish(close)}>
     <div className="studio-form fb-editor" inert={saving}>
       <div className="fb-work">
         <Tabs {...{ tab, tabs, go, issues, id }} />
         <div role="tabpanel" id={id + '-body'} aria-labelledby={id + tab} tabIndex={0} key={tab} className="fb-content">
-          <div className="fb-intro"><h3>{sections[tab]}</h3><p>{box && tab === 'protection' ? 'Параметры защиты входа Xray. SNI для HAProxy задаётся на связи.' : hints[tab]}</p></div>
+          <div className="fb-intro"><h3>{sections[tab]}</h3><p>{hint}</p></div>
           {message && <small role="status" className="good">{message}</small>}
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
             {input('name', 'Название')}
-            {box && <div className="fb-selection">Сервер · {box.name} · {host || 'Нет в реестре'}</div>}
             {box && candidates.length > 1 && <label>Нода Remnawave<select value={node.remnaId || ''} onChange={e => change({ remnaId: e.target.value })}>
               <option value="">Выберите ноду</option>
               {candidates.map(n => <option key={n.uuid} value={n.uuid}>{n.name}</option>)}
@@ -204,20 +199,9 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             </>}
             {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}
-            {'tag' in node && <button type="button" onClick={() => go('traffic')}>Тег выхода Xray · {node.tag || 'Указать тег'}</button>}
+            {!node.servers && 'tag' in node && <button type="button" onClick={() => go('traffic')}>Тег выхода Xray · {node.tag || 'Указать тег'}</button>}
           </>}
-          {tab === 'mode' && <>
-            <div className="cols studio-modes">
-              <button type="button" disabled={!ready} onClick={() => {
-                if (!refs.some(r => r.node)) return go(tabs[0]);
-                if (active) change({ inbound: active.tag, port: active.port || node.port });
-                go('connection');
-              }}>Из профиля Remnawave<small>{active ? 'Взять вход ' + active.tag + ' и его порт' : 'Выбрать активный вход ноды'}</small></button>
-              <button type="button" onClick={() => go('connection')}>Вручную<small>Указать тег и порт в черновике</small></button>
-            </div>
-            {settings}
-          </>}
-          {tab === 'connection' && <>
+          {(tab === 'connection' || (node.servers && tab === 'general')) && <>
             {node.servers && settings}
             <div className="cols">
               {'host' in node ? input('host', 'Публичный адрес', 'edge.example.org') : input('inbound', 'Тег входа Xray · inboundTag')}
@@ -225,16 +209,12 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             </div>
             {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI задаётся отдельно в Remnawave Node.</p>}
           </>}
-          {!box && tab === 'protection' && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
-          {tab === 'network' && <>
-            {node.backend && <div className="fb-selection">{node.backend} · без SSH</div>}
-            {node.servers.map(serverId => {
-              const s = servers.find(s => s.id === serverId);
-              return <div className="fb-selection" key={serverId}>{s ? s.host + ' · SSH ' + (s.sshPort || 22) + ' · Xray ' + node.port : 'Сервер удалён'}</div>;
-            })}
-            {!box && <button type="button" onClick={() => go('servers')}>Изменить привязку к серверам</button>}
+          {node.servers && tab === 'general' && <>
+            {!box && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
+            {(block.tag !== 'transit' || incomingLinks(graph, node).some(e => graph.nodes.find(n => n.id === e.source)?.servers)) &&
+              input('tag', 'Тег выхода на предыдущей ноде · outboundTag')}
           </>}
-          {['protection', 'sniffing', 'network', 'fallbacks', 'hosts'].includes(tab) && settings}
+          {(tab === 'config' || tab === 'hosts') && settings}
           {tab === 'traffic' && <>
             {'tag' in node && input('tag', 'Тег выхода Xray · outboundTag')}
             {settings}
