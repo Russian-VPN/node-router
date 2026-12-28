@@ -1,7 +1,7 @@
 import { emptyGraph, kinds, fixed, exit, newBlock, parseGraph } from '../shared/flow.js';
 
 // Keep legacy exits readable in saved diagrams, but exclude them from new blocks.
-export const paletteKinds = Object.keys(kinds).filter(kind => !fixed(kind) && !exit(kind) && kind !== 'panel');
+export const paletteKinds = Object.keys(kinds).filter(kind => !fixed(kind) && !exit(kind) && !['panel', 'dns'].includes(kind));
 
 export const link = (source, target) => ({ source, target, priority: 0, conditions: [] });
 
@@ -54,7 +54,7 @@ export function replaceBlock(graph, node) {
   const exists = graph.nodes.some(n => n.id === node.id);
   const nodes = exists ? graph.nodes.map(n => n.id === node.id ? node : n) : graph.nodes.concat(node);
   const edges = !exists && exit(node.kind) ? graph.edges.concat(link(node.id, 'internet')) : graph.edges;
-  return parseGraph({ nodes, edges });
+  return parseGraph({ ...graph, nodes, edges });
 }
 
 export function removalMessage(graph, node) {
@@ -71,7 +71,7 @@ export function removalMessage(graph, node) {
 }
 
 export function removeBlock(graph, id) {
-  return { nodes: graph.nodes.filter(n => n.id !== id), edges: graph.edges.filter(e => e.target !== id && e.source !== id) };
+  return { ...graph, nodes: graph.nodes.filter(n => n.id !== id), edges: graph.edges.filter(e => e.target !== id && e.source !== id) };
 }
 
 export function saveFile(name, data) {

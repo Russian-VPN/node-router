@@ -1,5 +1,7 @@
 import { visualLink } from '../shared/flow-servers.js';
-import { DnsResult } from './flow-dns.jsx';
+import { dnsName, dnsIp } from '../shared/flow-dns.js';
+import { domainList, parseDomains, targetHost } from '../shared/flow-domains.js';
+import { DnsResult, useDns } from './flow-dns.jsx';
 import { HostFields } from './flow-remnawave-fields.jsx';
 import { RemoteEditor, FlowProfile, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
@@ -26,25 +28,47 @@ function CategoryPicker({ selected, change }) {
 }
 
 const summary = edge => edge.conditions.map(c => fields[c.type] + ' · ' + c.values.join(', ')).join(' + ');
-function ConnectionAddress({ graph, value, change, remove, open }) {
+function AddressField({ graph, servers, to, value, change, proxy, demo }) {
+  const domains = domainList(graph);
+  const server = targetHost(graph, servers, to);
+  const choices = [...new Set([server, ...domains.map(n => n.domain)].filter(Boolean))];
+  const name = dnsName(value);
+  const records = useDns(!demo && name);
+  const expected = domains.find(n => n.domain === name)?.ip;
+  const serverIp = dnsIp(server);
+  const ip = expected || serverIp;
+  return <>
+    <label>{proxy ? 'Адрес назначения' : 'Адрес подключения'}
+      <select value={choices.includes(value) ? value : ''} onChange={e => change(e.target.value)}>
+        <option value="">Ввести вручную</option>
+        {choices.map(host => <option key={host} value={host}>{host}{host === server ? ' · сервер' : ''}</option>)}
+      </select>
+    </label>
+    <label>{proxy ? 'Домен или IPv4 назначения' : 'Домен или IP'}
+      <input value={value} placeholder={proxy ? server || 'Из реестра' : 'vpn.example.org'} maxLength={253}
+        onChange={e => change(e.target.value)} /></label>
+    {!demo && name && (records ? <DnsResult ip={ip} records={records} /> : <small>Проверяем DNS…</small>)}
+    {serverIp && ((expected && expected !== serverIp) || (dnsIp(value) && dnsIp(value) !== serverIp)) &&
+      <small className="fb-warn">Адрес отличается от IP сервера {serverIp}. Проверьте CDN или прокси.</small>}
+  </>;
+}
+
+function ConnectionAddress({ graph, servers, to, demo, value, change, remove, open }) {
   const { panel } = useFlowPanel();
   const [selection, select] = useState('');
   return <div className="rw-block">
-    <div className="rw-block-row"><strong>Адрес подключения</strong>
+    <div className="rw-block-row"><strong>Адрес из подписки</strong>
       <button type="button" onClick={remove}>Убрать адрес</button>
     </div>
-    <div className="cols">
-      <label>Домен или IPv4<input value={value.host} placeholder="vpn.example.org" maxLength={253}
-        onChange={e => change({ host: e.target.value })} /></label>
-      <label>Порт<input type="number" min="1" max="65535" required={!!value.host.trim()}
+    <AddressField {...{ graph, servers, to, demo }} value={value.host} change={host => change({ host })} />
+    <label>Порт<input type="number" min="1" max="65535" required={!!value.host.trim()}
         value={value.port || ''} onChange={e => change({ port: Number(e.target.value) })} /></label>
-    </div>
     {panel?.connected && panel.hosts && <HostFields {...{ graph, panel, open, selection, select, change }}
       block={value} hosts={panel.hosts} />}
   </div>;
 }
 
-export function EdgeDialog({ graph, edge, close, update }) {
+export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
   const { accept } = useFlowPanel();
   const [remote, open] = useState(null);
   const [addresses, setAddresses] = useState(() => (edge.endpoints?.length ? edge.endpoints : [{ host: '', port: 443 }])
@@ -60,6 +84,7 @@ export function EdgeDialog({ graph, edge, close, update }) {
   const replace = (i, row) => set(rows.map((r, k) => i === k ? row : r));
   const visual = visualLink(node, end);
   const proxy = node?.kind === 'haproxy' && ['server','dns'].includes(end?.kind);
+  const [destination, setDestination] = useState(edge.domain || '');
   const [sni, setSni] = useState(edge.sni || '');
   const conditional = !visual && router(node?.kind) && specific;
   const conditions = conditional ? rows.map(r => ({ type: r.type, values: r.text.trim().split(/[,\s]+/).filter(Boolean) })) : [];
@@ -68,20 +93,22 @@ export function EdgeDialog({ graph, edge, close, update }) {
   const [port, setPort] = useState(edge.port || 443);
   const dns = end?.kind === 'dns';
   const needsPort = dns || proxy || (router(node?.kind) && end?.kind === 'server');
+  if (proxy && !dns && destination.trim()) next.domain = destination.trim();
   if (proxy) next.sni = sni.trim();
   if (needsPort) next.port = port;
-  else if (client && end?.kind !== 'server') {
+  else if (client) {
     const endpoints = addresses.filter(a => a.host.trim()).map(({ key, ...a }) => ({ ...a, host: a.host.trim() }));
     if (endpoints.length) next.endpoints = endpoints;
   }
-  const without = { nodes: graph.nodes, edges: graph.edges.filter(e => e.source !== edge.source || e.target !== edge.target) };
+  const without = { ...graph, domains: domainList(graph), edges: graph.edges.filter(e => e.source !== edge.source || e.target !== edge.target) };
   const label = n => (n.parent ? graph.nodes.find(box => box.id === n.parent)?.name + ' / ' : '') + n.name;
   const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{label(n)} · {kinds[n.kind]}</option>)}</>;
   return <Modal title={client ? 'Подключение клиента' : 'Маршрутизация'} close={close}>
     <Form className="studio-form" onSave={() => {
       if (conditional && !rows.length) throw new Error('Добавьте условие');
       if (!edit && graph.edges.some(e => e.source === from && e.target === to)) throw new Error('Такая связь уже существует');
-      update(parseGraph({ ...without, edges: [...without.edges, next] }));
+      const edited = parseGraph({ ...without, edges: [...without.edges, next] });
+      update({ ...edited, domains: parseDomains(domainList(edited)) });
     }}>
       <div className="cols">
         <label>Источник<select required disabled={!!edge.source} value={from} onChange={e => { source(e.target.value); target(''); }}>{options(graph.nodes.filter(n => !['internet','block','server'].includes(n.kind)))}</select></label>
@@ -89,18 +116,20 @@ export function EdgeDialog({ graph, edge, close, update }) {
           {options(graph.nodes.filter(n => canConnect(node, n)))}</select></label>
       </div>
       {proxy && <label>SNI клиента<input value={sni} onChange={e => setSni(e.target.value)} placeholder="vpn.example.org" required /></label>}
+      {proxy && !dns && <AddressField {...{ graph, servers, to, demo }} proxy value={destination} change={setDestination} />}
       {needsPort ? <label>Порт подключения · {end.domain || end.name}<input type="number" required min="1" max="65535"
-        value={port || ''} onChange={e => setPort(Number(e.target.value))} /></label> : client && end?.kind === 'server' ? <div className="studio-summary">
-        Одна линия к серверу · порты приложений
+        value={port || ''} onChange={e => setPort(Number(e.target.value))} /></label> : client && !end?.parent && end && <>
+        {end.kind === 'server' && <div className="studio-summary">
+        Порты приложений
         {graph.nodes.filter(n => n.parent === to).map(n => <p key={n.id}>:{n.port} → {n.name}</p>)}
         {!graph.nodes.some(n => n.parent === to) && <p>Добавьте сервисы внутрь сервера.</p>}
-      </div> : client && !end?.parent && end && <>
-        {addresses.map(item => <ConnectionAddress key={item.key} graph={graph} value={item} open={open}
+      </div>}
+        {addresses.map(item => <ConnectionAddress key={item.key} {...{ graph, servers, to, demo }} value={item} open={open}
           change={patch => setAddresses(addresses.map(a => a === item ? { ...a, ...patch } : a))}
           remove={() => setAddresses(addresses.filter(a => a !== item))} />)}
         {addresses.length < 80 && <button type="button" onClick={() => setAddresses([...addresses,
           { key: crypto.randomUUID(), host: '', port: 443 }])}>＋ Добавить адрес</button>}
-        <small>Адрес и порт из подписки необязательны. SNI задаётся в Remnawave Node.</small>
+        <small>Укажите адрес из подписки. Без адреса связь относится ко всем портам сервера.</small>
       </>}
       {!visual && router(node?.kind) && <div className="cols studio-modes">{[false, true].map(value =>
         <button key={String(value)} type="button" aria-pressed={specific === value} onClick={() => choose(value)}>
@@ -141,7 +170,7 @@ export function ListDialog({ graph, close, open }) {
       </button>)}
       <h2>Маршруты</h2>
       {graph.edges.map(e => <button key={e.source + ':' + e.target} onClick={() => open({ edge: e })}>
-        {name(e.source)} → {name(e.target)}{e.port ? ':' + e.port : ''}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
+        {name(e.source)} → {name(e.target)}{e.sni && ' · SNI ' + e.sni}{e.domain && ' → ' + e.domain}{e.port ? ':' + e.port : ''}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
       </button>)}
       <button className="primary" onClick={() => open({ edge: link('', '') })}>Добавить связь</button>
     </div>
@@ -177,15 +206,20 @@ function Profile({ profile, demo, panel, accept, plan, revision }) {
 export function PlanDialog({ plan, revision, demo, close, edit }) {
   const { ask, notify } = useDialogs();
   const { changes, issues, profiles, proxies, endpoints } = plan;
+  const dnsWarnings = plan.dns?.some(row => ['bad','fb-warn'].includes(row.status[0]));
   const { panel, accept, error } = useFlowPanel();
   return <Modal title={demo ? 'Пример · План маршрутизации' : 'Проверка схемы · №' + revision} close={close}>
     <div className="stack">
-      {plan.dns?.map(n => <div key={n.id}><button onClick={() => edit(n.id)}>DNS · {n.domain} ↗</button>
-        <DnsResult ip={n.ip} records={n.records} /></div>)}
+      {plan.dns?.map(n => <div key={n.domain} className="studio-summary">
+        <a href="#/domains" onClick={close}>{n.domain} ↗</a>
+        <p className={n.status[0]}>{n.status[1]}</p>
+        <small>DNS · {[...n.records.a, ...n.records.aaaa].join(', ') || '—'}</small>
+        {!!n.expected.length && <p>Ожидаемый IP · {n.expected.join(', ')}</p>}
+      </div>)}
       {issues.length ? <><p>Исправьте замечания и повторите проверку.</p>{issues.map((item, i) =>
         item.id ? <button key={i} onClick={() => edit(item.id)}>{item.message} ↗</button> : <p className="bad" key={i}>{item.message}</p>)}</> :
         <>
-          <div className="studio-summary"><Icon name="check" /> Схема проверена<p>Доступность серверов и содержимое профилей не проверялись.</p></div>
+          <div className="studio-summary"><Icon name="check" /> {dnsWarnings ? 'Маршруты проверены. Есть замечания по DNS.' : 'Схема проверена'}<p>Доступность серверов и содержимое профилей не проверялись.</p></div>
           {endpoints.map((n, i) => <p key={i}>{n.name} · {n.host}:{n.port} · адрес подключения</p>)}
           <h2>Правила Xray</h2>
           <p>Проверьте теги входов и выходов, базы GeoSite и GeoIP. Настройте выходы в профиле Xray заранее.</p>

@@ -1,3 +1,4 @@
+import { migrateDns } from '../shared/flow-domains.js';
 import { lookupDns } from './flow-dns.js';
 import { createHash } from 'node:crypto';
 import { currentNode, emptyGraph, parseGraph, planRouting } from '../shared/flow.js';
@@ -12,10 +13,10 @@ const read = () => config.get(key) ?? { revision: 0, graph: emptyGraph(), histor
 function activeGraph(graph) {
   const removed = new Set(graph.nodes.filter(n => n.kind === 'ingress').map(n => n.id));
 
-  return {
-    nodes: graph.nodes.filter(n => !removed.has(n.id)).map(currentNode),
+  return migrateDns({
+    ...graph, nodes: graph.nodes.filter(n => !removed.has(n.id)).map(currentNode),
     edges: graph.edges.filter(e => !removed.has(e.source) && !removed.has(e.target)),
-  };
+  });
 }
 
 function current(revision) {
@@ -77,7 +78,7 @@ export function flowRoutes(api, listServers) {
   });
   api.put('/flow', (req, res) => {
     const old = current(req.body?.revision);
-    const graph = sanitized(req.body.graph);
+    const graph = migrateDns(sanitized(req.body.graph));
     const history = old.history.slice(0, 9);
     if (old.revision) history.unshift({ revision: old.revision, graph: old.graph, date: old.date });
     const revision = old.revision + 1;

@@ -72,7 +72,7 @@ export function hostsForProxy(panel, graph, block, servers) {
 // A route to a VPS selects its receiving service by port.
 export function incomingLinks(graph, block) {
   return graph.edges.filter(e => e.target === block.id ||
-    (block.parent && e.target === block.parent && e.port === block.port));
+    (block.parent && e.target === block.parent && (e.port === block.port || e.endpoints?.some(a => a.port === block.port))));
 }
 
 export function sourceProfiles(panel, graph, block, servers) {

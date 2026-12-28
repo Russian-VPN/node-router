@@ -1,3 +1,4 @@
+import { parseDomains } from './flow-domains.js';
 import { services, decorative, localLink, visualLink, serviceGraph } from './flow-servers.js';
 import { dnsName, dnsIp } from './flow-dns.js';
 // Shared wire format. Neither React Flow state nor SSH credentials belong in the draft.
@@ -203,13 +204,18 @@ export function parseGraph(graph) {
       check(typeof edge.sni === 'string' && domain(edge.sni), 'Укажите домен SNI');
       result.sni = edge.sni.toLowerCase();
     }
+    if (edge.domain !== undefined) {
+      check(from.kind === 'haproxy' && to.kind === 'server', 'Адрес назначения доступен только для HAProxy');
+      result.domain = dnsName(edge.domain) || dnsIp(edge.domain);
+      check(result.domain && !result.domain.includes(':'), 'Укажите домен или IPv4 назначения');
+    }
     if (edge.endpoints !== undefined) {
       check(from.kind === 'gateway' && to.kind !== 'dns' && Array.isArray(edge.endpoints)
         && edge.endpoints.length <= 80, 'Адреса доступны только на связях от клиента');
       result.endpoints = edge.endpoints.map(item => {
-        check(isObject(item) && validHost(item.host), 'Укажите домен или IPv4 без протокола и порта');
+        check(isObject(item) && (dnsName(item.host) || dnsIp(item.host)), 'Укажите домен или IP без протокола и порта');
         check(validPort(item.port), 'Укажите порт от 1 до 65535');
-        return { host: item.host.toLowerCase(), port: item.port };
+        return { host: dnsName(item.host) || dnsIp(item.host), port: item.port };
       });
     }
     return result;
@@ -233,6 +239,7 @@ export function parseGraph(graph) {
     check(new Set(out.map(e => e.priority)).size === out.length, 'Задайте разным маршрутам разные приоритеты');
   }
   const result = { nodes, edges };
+  if (graph.domains !== undefined) result.domains = parseDomains(graph.domains);
   check(JSON.stringify(result).length <= 200000, 'Схема слишком большая. Сократите число условий');
   return result;
 }
@@ -277,11 +284,12 @@ export function planRouting(draft, servers, proxies = []) {
           port: n.port, sni: n.sni, routing: { rules } });
       }
     }
-    if (n.kind === 'gateway') for (const edge of out) {
-      const target = index.get(edge.target);
+    // Keep subscription addresses even if a listener is missing. A server
+    // can expand to multiple services but each address belongs to one link.
+    if (n.kind === 'gateway') for (const edge of draft.edges.filter(e => e.source === n.id)) {
+      const target = draft.nodes.find(item => item.id === edge.target);
       if (target.kind === 'dns') endpoints.push({ name: 'DNS', host: target.domain, port: edge.port });
-      for (const endpoint of edge.endpoints || [])
-        endpoints.push({ ...endpoint, name: index.get(edge.target).name });
+      for (const endpoint of edge.endpoints || []) endpoints.push({ ...endpoint, name: target.name });
     }
     if (n.host) endpoints.push({ name: n.name, host: n.host, port: n.port });
     if (n.kind !== 'haproxy' || !out.length) continue;

@@ -83,7 +83,7 @@ export function serviceBlock(graph, box, kind, point) {
 
 export function removeServer(graph, id) {
   const ids = new Set([id, ...members(graph, id).map(n => n.id)]);
-  return parseGraph({ nodes: graph.nodes.filter(n => !ids.has(n.id)),
+  return parseGraph({ ...graph, nodes: graph.nodes.filter(n => !ids.has(n.id)),
     edges: graph.edges.filter(e => !ids.has(e.source) && !ids.has(e.target)) });
 }
 
@@ -106,8 +106,13 @@ export function arrangeServers(graph) {
   for (let i = 0; i < ranks.get('internet'); i++) {
     const column = roots.filter(n => rank(n) === i);
     const width = Math.max(card.width, ...column.map(n => size(n).width));
-    const labels = graph.edges.some(e => e.sni && column.some(n => n.id === owner.get(e.source)));
-    offsets.push(offsets[i] + width + (labels ? 188 : 74));
+    const labels = graph.edges.filter(e => column.some(n => n.id === owner.get(e.source)));
+    const gap = Math.max(74, ...labels.map(e => {
+      const host = e.domain || e.endpoints?.[0]?.host || '';
+      const length = host.length || (e.sni ? e.sni.length + 6 : 0);
+      return length ? Math.min(530, length * 8 + 84) : 74;
+    }));
+    offsets.push(offsets[i] + width + gap);
   }
   return { ...graph, nodes: graph.nodes.map(n => {
     if (n.parent) return n;
@@ -153,5 +158,5 @@ export function groupAssigned(graph, servers) {
     if (from.kind === 'haproxy') route.sni = to.sni;
     return route;
   });
-  return arrangeServers(positionServices(parseGraph({ nodes, edges })));
+  return arrangeServers(positionServices(parseGraph({ ...graph, nodes, edges })));
 }

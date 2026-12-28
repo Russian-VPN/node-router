@@ -45,6 +45,24 @@ function viaProxy() {
   return graph;
 }
 
+test('opening a saved DNS path leaves storage intact and the next edit preserves the original revision', async () => {
+  const api = fixture();
+  const original = viaProxy();
+  original.nodes.push({ ...newBlock('dns', 'public', 40, 50), domain: 'edge.example.org', ip: '192.0.2.4', name: 'edge.example.org' });
+  original.edges = original.edges.filter(e => e.target !== 'edge');
+  original.edges.push({ ...link('gateway', 'public'), port: 8443 }, link('public', 'edge'));
+  config.set('flow-studio', { graph: original, revision: 42, history: [] });
+  const { graph, revision } = await api.get();
+  assert.equal(revision, 42);
+  assert.deepEqual(config.get('flow-studio').graph, original);
+  assert.ok(!graph.nodes.some(n => n.kind === 'dns'));
+  assert.deepEqual(graph.domains, [{ domain: 'edge.example.org', ip: '192.0.2.4' }]);
+  assert.deepEqual(graph.edges.find(e => e.target === 'edge').endpoints, [{ host: 'edge.example.org', port: 8443 }]);
+  await api.put(graph, revision);
+  assert.deepEqual(await api.history(42), original);
+  assert.deepEqual((await api.get()).graph, parseGraph(graph));
+});
+
 test('palette and sample retain CDN and blocking but exclude retired exits', () => {
   assert.ok(paletteKinds.includes('cdn') && paletteKinds.includes('block'));
   for (const kind of ['external', 'warp', 'proxy', 'openflux']) {

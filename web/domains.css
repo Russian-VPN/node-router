@@ -1,0 +1,22 @@
+.domains { display:grid; gap:18px; min-width:0 }
+.domains .fleet-bar { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap }
+.domains h1,.domains p { margin:0 }
+.domains > p { font-size:14px; line-height:1.6; color:#abbcd1 }
+.domains a { color:var(--accent) }
+.domains input[type=search] { max-width:390px }
+.domain-table { border:1px solid var(--line); border-radius:16px; overflow:hidden; background:#121c2a }
+.domain-table > p { padding:22px }
+.domain-table .domain-row { width:100%; display:grid; grid-template-columns:1.4fr 1fr 1fr 1.35fr 58px; align-items:center; gap:14px; text-align:left; padding:18px; color:#cbdaed; font-size:14px; font-weight:400; border:0; border-radius:0; background:transparent; white-space:normal; overflow-wrap:anywhere }
+.domain-table button.domain-row { border-top:1px solid var(--line) }
+.domain-table button.domain-row:hover { background:#1d2c40; transform:none }
+.domain-table .domain-head { background:#192639; font-size:12px; color:#aabed7 }
+.domain-row strong { color:#f2f6ff }
+.domain-status { font-size:13px }
+.domain-status::before { content:'●'; margin-right:6px }
+.domain-row .fb-warn { color:#ffcb7d }
+@media(max-width:1000px) {
+  .domain-table .domain-head { display:none }
+  .domain-table .domain-row { grid-template-columns:1fr auto; gap:10px }
+  .domain-row strong,.domain-row span:nth-child(2),.domain-row span:nth-child(3) { grid-column:1/-1 }
+  .domain-row [data-title]::before { content:attr(data-title) '  '; color:#94aac6; font-size:12px }
+}

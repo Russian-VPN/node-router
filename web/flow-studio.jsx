@@ -1,3 +1,4 @@
+import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
 import { groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
 import { members, services, localLink, visualLink, decorative } from '../shared/flow-servers.js';
@@ -116,21 +117,23 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     if (next.some((n, i) => n.x !== graph.nodes[i].x || n.y !== graph.nodes[i].y)) update({ ...graph, nodes: next });
   }
   const visible = n => get(n.parent)?.collapsed ? n.parent : n.id;
+  const checks = domainChecks(graph, servers, dns);
   const edges = graph.edges.flatMap(edge => {
     const from = get(edge.source), to = get(edge.target);
     const source = visible(from), target = visible(to);
     if (source === target) return [];
     const visual = visualLink(from, to);
     const local = localLink(from, to);
+    const label = edgeLabel(edge, checks, targetHost(graph, servers, edge.target));
+    const color = { bad: '#ff8494', 'fb-warn': '#ffcb78', good: '#8de4bd' }[label.status];
     return [{
       id: edge.source + ':' + edge.target, ...edge, source, target, data: { original: edge }, animated: !visual,
       zIndex: from.parent ? 0 : 1, interactionWidth: local ? 16 : 26,
       ...(local && { type: 'service', selectable: false, markerEnd: { type: MarkerType.ArrowClosed, color: '#85d9de' } }),
-      style: { strokeDasharray: visual ? '4 6' : undefined, stroke: local ? '#85d9de' : edge.priority ? colors.warp : '#8faac9', strokeWidth: 2 },
-      label: local ? '' : visual ? 'Только на схеме' : edge.sni ? edge.sni + ' → :' + edge.port : edge.port ? ':' + edge.port : edge.endpoints?.length
-      ? edge.endpoints[0].host + ':' + edge.endpoints[0].port + (edge.endpoints.length > 1 ? ' +' + (edge.endpoints.length - 1) : '')
-      : edge.priority ? '#' + edge.priority : '', labelStyle: { fill: '#dcc6ff', fontSize: 12 },
-      labelBgStyle: { fill: '#35274c' }, labelBgBorderRadius: 5,
+      style: { strokeDasharray: visual ? '4 6' : undefined, stroke: color || (local ? '#85d9de' : edge.priority ? colors.warp : '#8faac9'), strokeWidth: 2 },
+      label: local ? '' : visual ? 'Только на схеме' : label.text || (edge.priority ? '#' + edge.priority : ''),
+      labelStyle: { fill: color || '#dcc6ff', fontSize: 12 },
+      labelBgStyle: { fill: color ? '#142535' : '#35274c' }, labelBgBorderRadius: 5,
     }];
   });
   function place(kind, point) {
@@ -235,6 +238,13 @@ function Editor({ initial, onPending }) {
   const [raised, raise] = useState(null);
   const graph = example || draft;
   const servers = example ? sampleServers : saved.servers;
+  const dnsNames = example ? '' : [...new Set(graph.edges.flatMap(edgeHosts).filter(Boolean))].sort().join(',');
+  useEffect(() => {
+    if (!dnsNames) return;
+    let active = true;
+    checkDns(graph, true).then(records => { if (active) setDns(records); });
+    return () => { active = false; };
+  }, [dnsNames]);
   const dirty = draft !== saved.graph;
   const close = () => open(null);
   const refit = () => fitView(n => n + 1);
@@ -295,7 +305,7 @@ function Editor({ initial, onPending }) {
             if (!await ask('Заменить вашу схему примером? Вымышленные серверы будут отвязаны.')) return;
             const nodes = graph.nodes.map(n => n.servers ? { ...n, servers: [] } : n);
             sample(null);
-            setDraft({ ...graph, nodes });
+            setDraft({ ...graph, nodes, domains: domainList(draft) });
           }}>Взять за основу</Action>
         </> : <>
           <small role="status">{busy ? 'Сохраняю…' : dirty ? 'Не сохранено' : saved.revision ? 'Сохранено · №' + saved.revision : 'Новая схема'}</small>
@@ -306,7 +316,7 @@ function Editor({ initial, onPending }) {
           if (!example) {
             const results = await checkDns(graph);
             setDns(results);
-            plan.dns = graph.nodes.filter(n => n.kind === 'dns').map(n => ({ ...n, records: results[n.domain] }));
+            plan.dns = domainChecks(graph, servers, results).filter(row => row.edges.length);
           }
           open({ plan });
         }}><Icon name="check" />Проверить</Action>
@@ -339,7 +349,7 @@ function Editor({ initial, onPending }) {
       remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
-    {modal?.edge && <EdgeDialog graph={graph} edge={modal.edge} close={close} update={update} />}
+    {modal?.edge && <EdgeDialog graph={graph} servers={servers} demo={!!example} edge={modal.edge} close={close} update={update} />}
     {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
     {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
   </section></FlowPanelProvider>;

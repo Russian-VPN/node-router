@@ -61,7 +61,9 @@ export function serviceGraph(graph, servers) {
         problem(from, 'выберите порт Remnawave Node');
         continue;
       }
-      edges.push({ ...edge, target: child.id, ...(viaDns ? { domain: to.domain } : {}) });
+      edges.push({ ...edge, target: child.id,
+        ...(edge.endpoints && { endpoints: edge.endpoints.filter(a => a.port === port) }),
+        ...(viaDns ? { domain: to.domain } : {}) });
     }
     // DNS is a dependency, never an extra Xray or HAProxy hop.
     if (viaDns) edges.push({ ...edge, dependency: true });

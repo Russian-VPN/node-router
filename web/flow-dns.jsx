@@ -1,3 +1,4 @@
+import { domainList } from '../shared/flow-domains.js';
 import { useEffect, useState } from 'react';
 import { dnsName, dnsIp, dnsStatus } from '../shared/flow-dns.js';
 import { Action, Modal, Form, api, useDialogs } from './ui.jsx';
@@ -8,9 +9,23 @@ async function lookup(domain) {
   catch { return { domain, a: [], aaaa: [], error: true }; }
 }
 
-export async function checkDns(graph) {
+export function useDns(domain) {
+  const [answer, setAnswer] = useState(null);
+  useEffect(() => {
+    if (!domain) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const result = await lookup(domain);
+      if (active) setAnswer(result);
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [domain]);
+  return answer?.domain === domain ? answer : null;
+}
+
+export async function checkDns(graph, linkedOnly = false) {
   const results = {};
-  const domains = [...new Set(graph.nodes.filter(n => n.kind === 'dns').map(n => n.domain))];
+  const domains = [...new Set([...domainList(linkedOnly ? { ...graph, domains: [] } : graph).map(n => n.domain), ...graph.nodes.filter(n => n.kind === 'dns').map(n => n.domain)])];
   async function worker() {
     while (domains.length) {
       const name = domains.pop();
