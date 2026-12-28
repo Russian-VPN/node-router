@@ -1,3 +1,4 @@
+import { listenersByPort } from '../shared/flow-servers.js';
 import { emptyGraph, kinds, fixed, exit, newBlock, parseGraph } from '../shared/flow.js';
 
 // Keep legacy exits readable in saved diagrams, but exclude them from new blocks.
@@ -50,10 +51,25 @@ export function arrange(graph) {
   return { ...graph, nodes };
 }
 
+export function proxyInputs(graph, target) {
+  return [...listenersByPort(graph, target).values()].filter(service => service?.kind === 'remna');
+}
+
 export function replaceBlock(graph, node) {
   const exists = graph.nodes.some(n => n.id === node.id);
   const nodes = exists ? graph.nodes.map(n => n.id === node.id ? node : n) : graph.nodes.concat(node);
-  const edges = !exists && exit(node.kind) ? graph.edges.concat(link(node.id, 'internet')) : graph.edges;
+  let edges = !exists && exit(node.kind) ? graph.edges.concat(link(node.id, 'internet')) : graph.edges;
+  // A proxy route is stored by port. Follow only an unambiguous existing listener.
+  if (node.parent && node.kind === 'remna') {
+    const previous = proxyInputs(graph, node.parent).find(service => service.id === node.id);
+    if (previous && previous.port !== node.port) {
+      const proxies = new Set(nodes.filter(n => n.kind === 'haproxy').map(n => n.id));
+      const attached = e => e.target === node.parent && e.port === previous.port && proxies.has(e.source);
+      if (edges.some(attached) && nodes.some(n => n.id !== node.id && n.parent === node.parent && n.port === node.port))
+        throw new Error('Порт занят другим приложением. Для связи HAProxy нужен отдельный порт.');
+      edges = edges.map(e => attached(e) ? { ...e, port: node.port } : e);
+    }
+  }
   return parseGraph({ ...graph, nodes, edges });
 }
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
-import { link, removalMessage, removeBlock } from '../web/flow-data.js';
+import { link, proxyInputs, replaceBlock, removalMessage, removeBlock } from '../web/flow-data.js';
 import { visibleConnections, arrangeServers, groupAssigned, inside, setCollapsed, removeServer, positionServices, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
 import { blockTabs } from '../web/flow-block.js';
 
@@ -248,4 +248,32 @@ test('conflicting or absent listeners keep one unresolved line at the server bou
   assert.equal(lines[0].target, 'one');
   assert.equal(lines[0].unresolved, true);
   assert.deepEqual(lines[0].endpoints, graph.edges[0].endpoints);
+});
+
+test('HAProxy follows the selected node port without changing SNI, overrides or client ports', () => {
+  const graph = example();
+  const node = graph.nodes.find(n => n.id === 'xray');
+  graph.edges = graph.edges.filter(e => e.source !== 'dns' && e.target !== 'dns');
+  graph.edges.push({ ...link('ha', 'two'), sni: 'vpn.example.org', port: 9000 },
+    { ...link('gateway', 'two'), endpoints: [{ host: 'client.example.org', port: 9000 }] });
+  assert.deepEqual(proxyInputs(graph, 'two'), [node]);
+  for (const domain of [undefined, 'backend.example.org']) {
+    graph.edges.find(e => e.source === 'ha').domain = domain;
+    const next = replaceBlock(graph, { ...node, port: 9443 });
+    assert.equal(next.edges.find(e => e.source === 'gateway' && e.target === 'two').endpoints[0].port, 9000);
+    assert.deepEqual(planRouting(next, servers).additions, [{ sni: 'vpn.example.org', target: domain || servers[1].host, port: 9443 }]);
+  }
+});
+
+test('HAProxy only offers unique Remnawave listeners on the selected server', () => {
+  const graph = example();
+  const node = graph.nodes.find(n => n.id === 'xray');
+  graph.nodes.push({ ...node, id: 'second', inbound: 'second', port: 8443 });
+  graph.edges = graph.edges.filter(e => e.source !== 'dns' && e.target !== 'dns');
+  graph.edges.push({ ...link('ha', 'two'), sni: 'vpn.example.org', port: 9000 });
+  assert.deepEqual(proxyInputs(graph, 'two').map(n => n.port), [9000, 8443]);
+  assert.throws(() => replaceBlock(graph, { ...node, port: 8443 }), /Порт занят/);
+  graph.nodes.push({ ...newBlock('web', 'extra', 0, 0), parent: 'two', port: 9000 });
+  assert.deepEqual(proxyInputs(graph, 'two').map(n => n.port), [8443]);
+  assert.deepEqual(proxyInputs(graph, 'one'), []);
 });
