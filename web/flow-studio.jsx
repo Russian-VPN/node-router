@@ -1,4 +1,5 @@
 import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
+import { haproxyReader, expandedProxies } from './flow-haproxy.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
 import { visibleConnections, groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
 import { members, services, localLink, visualLink, decorative, withServerNames } from '../shared/flow-servers.js';
@@ -10,7 +11,7 @@ import { Background, BaseEdge, Controls, getSmoothStepPath, Handle, MarkerType, 
 import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
-import { Action, api, useDialogs } from './ui.jsx';
+import { Action, api, enc, useDialogs } from './ui.jsx';
 import { removalMessage, removeBlock, paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
@@ -271,6 +272,23 @@ function Editor({ initial, onPending }) {
       clearInterval(timer);
     };
   }, []);
+  const [configs] = useState(() => haproxyReader(id => api('/servers/' + enc(id) + '/haproxy-config')));
+  useEffect(() => configs.clear, [configs]);
+  const proxies = example ? '' : expandedProxies(graph, servers).join(',');
+  useEffect(() => {
+    if (!proxies) return;
+    let active = true;
+    // Limit speculative reads to one at a time. An explicit click never waits
+    // for a different server, and failed preloads can be retried on open.
+    async function preload() {
+      for (const id of proxies.split(',')) {
+        if (!active) break;
+        await configs.read(id).catch(() => {});
+      }
+    }
+    void preload();
+    return () => { active = false; };
+  }, [configs, proxies]);
   const dnsNames = example ? '' : [...new Set(graph.edges.flatMap(edgeHosts).filter(Boolean))].sort().join(',');
   useEffect(() => {
     if (!dnsNames) return;
@@ -376,7 +394,7 @@ function Editor({ initial, onPending }) {
     <StudioCanvas raised={raised} raise={raise} dns={dns} graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
     {modal?.picker && <ServicePicker graph={graph} {...modal.picker} open={open} close={close} />}
     {modal?.block && (modal.block.kind === 'server' || decorative(modal.block) || (modal.block.kind === 'haproxy' && modal.block.parent))
-      ? <ServerDialog demo={!!example} block={modal.block} graph={graph} servers={servers} close={close}
+      ? <ServerDialog configs={configs} demo={!!example} block={modal.block} graph={graph} servers={servers} close={close}
         update={next => update(next, next.nodes.length !== graph.nodes.length)} />
       : modal?.block?.kind === 'dns' ? <DnsDialog graph={graph} block={modal.block} demo={!!example} close={close}
       remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}

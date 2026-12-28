@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import ssh from 'ssh2';
-import { configCommands } from '../src/inventory/haproxy.js';
+import { configCommand } from '../src/inventory/haproxy.js';
 import { Inventory } from '../src/inventory/service.js';
 import { COMMANDS, parseWeb, shellQuote } from '../src/inventory/probes.js';
 import { Problem, render } from '../src/inventory/plans.js';
@@ -49,6 +49,21 @@ test('reads legacy rows, AES-GCM credentials, snapshots, templates and versions 
   await assert.rejects(inventory.dispatch('remove', 'protected'), Problem);
 });
 
+test('one HAProxy command preserves line breaks and separates missing, denied and managed files', t => {
+  const directory = realpathSync(temp(t));
+  const system = join(directory, 'system.cfg'), managed = join(directory, 'managed.cfg');
+  const script = configCommand.replaceAll('/etc/haproxy/haproxy.cfg', system)
+    .replaceAll('/opt/node-router-cdn/current/haproxy/haproxy.cfg', managed);
+  const run = () => execFileSync('sh', ['-c', script], { encoding:'utf8' });
+  writeFileSync(system, 'global\n  log stdout');
+  assert.equal(run(), 'ok:global\n  log stdout\0missing\0');
+  writeFileSync(managed, 'defaults\n\n');
+  assert.equal(run(), 'ok:global\n  log stdout\0ok:defaults\n\n\0');
+  unlinkSync(system);
+  symlinkSync(managed, system);
+  assert.equal(run(), 'denied\0ok:defaults\n\n\0');
+});
+
 test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, and keeps the last good snapshot', async t => {
   const pair = utils.generateKeyPairSync('ed25519');
   const fingerprint = 'SHA256:' + createHash('sha256').update(Buffer.from(pair.public.split(/\s+/)[1], 'base64')).digest('base64').replace(/=+$/, '');
@@ -68,12 +83,14 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
     client.on('ready', () => client.on('session', accept => accept().on('exec', (open, _deny, info) => {
       const stream = open();
       stream.resume();
-      const config = configCommands.find(c => c.text === info.command);
-      if (config) {
+      if (info.command === configCommand) {
         configReads++;
-        const file = files.get(config.path);
-        stream.exit(file?.code ?? 2);
-        stream.end(file?.content || '');
+        const output = [path, managed].map(name => {
+          const file = files.get(name);
+          return !file ? 'missing' : file.code === 3 ? 'denied' : 'ok:' + file.content;
+        });
+        stream.exit(0);
+        stream.end(output.join('\0') + '\0');
         return;
       }
       const match = Object.entries(COMMANDS).find(([, cmd]) => cmd === info.command)?.[0];
@@ -101,7 +118,7 @@ test('real ssh2 fixture: rejects unpinned host before auth, collects inventory, 
   files.set(path, { code:0, content });
   const read = () => inventory.dispatch('haproxy_config', id, { path:'/etc/passwd' });
   assert.deepEqual((await read()).files, [{ path, content }]);
-  assert.equal(configReads, 2);
+  assert.equal(configReads, 1);
   files.set(managed, { code:0, content:'defaults\n' });
   assert.deepEqual((await read()).files, [{ path, content }, { path:managed, content:'defaults\n' }]);
   assert.ok(!JSON.stringify(inventory.list()).includes('frontend public'));

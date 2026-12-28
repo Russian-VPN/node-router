@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { kinds } from '../shared/flow.js';
 import { services, members } from '../shared/flow-servers.js';
-import { Action, Form, Modal, api, enc, useDialogs } from './ui.jsx';
+import { Action, Form, Modal, useDialogs } from './ui.jsx';
 import { Icon } from './flow-icons.jsx';
 import { replaceBlock, removalMessage, removeBlock } from './flow-data.js';
 import { removeServer, serviceBlock } from './flow-servers.js';
@@ -43,28 +43,29 @@ export function ServicePicker({ graph, box: selected, kind, open, close }) {
   </Modal>;
 }
 
-function HaproxyConfig({ serverId }) {
-  const [result, setResult] = useState(null);
+function HaproxyConfig({ serverId, configs }) {
+  const [result, setResult] = useState(() => configs.peek(serverId));
+  const [loading, setLoading] = useState(true);
   const [error, fail] = useState('');
   const [request, refresh] = useState(0);
   const [path, select] = useState('');
   useEffect(() => {
     let active = true;
-    api('/servers/' + enc(serverId) + '/haproxy-config')
+    configs.read(serverId, request > 0)
       .then(data => { if (active) setResult(data); })
-      .catch(e => { if (active) fail(e.message); });
+      .catch(e => { if (active) { setResult(null); fail(e.message); } })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [serverId, request]);
+  }, [serverId, request, configs]);
   const file = result?.files.find(f => f.path === path) || result?.files[0];
-  const loading = !result && !error;
   return <section className="ha-config" aria-label="Конфигурация HAProxy">
     <div className="row between">
       <strong>Конфигурация на сервере</strong>
       <button type="button" disabled={loading} onClick={() => {
-        setResult(null); fail(''); refresh(n => n + 1);
-      }}>Обновить</button>
+        setLoading(true); fail(''); refresh(n => n + 1);
+      }}>{loading && file ? 'Обновляем…' : 'Обновить'}</button>
     </div>
-    {loading && <p role="status">Читаем haproxy.cfg по SSH…</p>}
+    {loading && !file && <p role="status">Читаем haproxy.cfg по SSH…</p>}
     {error && <p role="alert" className="bad">{error}</p>}
     {file && <>
       <div className="ha-file">
@@ -82,7 +83,7 @@ function HaproxyConfig({ serverId }) {
   </section>;
 }
 
-export function ServerDialog({ block, graph, servers, update, close, demo }) {
+export function ServerDialog({ block, graph, servers, update, close, demo, configs }) {
   const { ask } = useDialogs();
   const [value, set] = useState(block);
   const box = value.kind === 'server';
@@ -130,7 +131,7 @@ export function ServerDialog({ block, graph, servers, update, close, demo }) {
       {conflict && <p className="fb-warn">Этот порт также указан у «{conflict.name}».</p>}
       {haproxy && (demo || !server || server.legacy
         ? <small>{demo ? 'В примере нет доступа к файлам сервера.' : 'Для просмотра haproxy.cfg нужен сервер с SSH-подключением в реестре.'}</small>
-        : <HaproxyConfig key={server.id} serverId={server.id} />)}
+        : <HaproxyConfig configs={configs} key={server.id} serverId={server.id} />)}
       <small>{haproxy ? 'Правила SNI задаются на исходящих связях. Кнопка «Готово» сохраняет только схему.' :
         'Изменения сохраняются только на схеме.'}</small>
       <div className="row actions">
