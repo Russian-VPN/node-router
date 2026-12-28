@@ -24,6 +24,8 @@
 .fb-intro { border-bottom:1px solid var(--line); padding-bottom:14px }
 .fb-intro h3 { margin:0 0 4px; font-size:16px }
 .fb-content label { min-width:0 }
+.fb-content textarea.rw-json { height:clamp(160px,32dvh,320px) }
+.fb-content .rw-block .actions { flex-wrap:wrap; margin:0 }
 .fb-editor input:read-only { color:var(--muted); background:#121924 }
 .fb-editor small { font-size:12px }
 .fb-selection { display:grid; gap:6px; padding:14px 16px; border:1px solid var(--line); border-radius:11px; background:#101721 }

@@ -137,12 +137,28 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const [remote, open] = useState(null);
   const [selection, select] = useState('');
   const [message, report] = useState('');
+  const [drafts, setDrafts] = useState({});
+  const [saving, setSaving] = useState(false);
+  const dirty = Object.keys(drafts).length > 0;
+  const finish = async action => {
+    if (!saving && (!dirty || await ask('В карточке есть изменения JSON, не отправленные в Remnawave. Отбросить их?'))) action();
+  };
+  const saved = value => {
+    accept(value);
+    report('Изменения сохранены в Remnawave. Сверьте поля черновика.');
+    open(null);
+  };
+  const json = { drafts, setDrafts, setSaving, saved };
   const [query, search] = useState('');
   const tabs = blockTabs(node.kind, node.parent);
   const box = graph.nodes.find(n => n.id === node.parent);
   const host = servers.find(s => s.id === box?.serverId)?.host;
   const candidates = host ? ready?.nodes.filter(n => matches(n, host)) || [] : [];
-  const [tab, go] = useState(tabs[0]);
+  const [tab, setTab] = useState(tabs[0]);
+  function go(next) {
+    report('');
+    setTab(next);
+  }
   const edit = graph.nodes.some(n => n.id === node.id);
   const change = patch => {
     if ('servers' in patch || 'inbound' in patch || 'backend' in patch) select('');
@@ -157,17 +173,17 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
     <input value={node[key] ?? ''} maxLength={key === 'name' ? 64 : 253}
       placeholder={placeholder} onChange={e => change({ [key]: e.target.value })} /></label>;
   const settings = ready
-    ? <RemoteFields {...{ tab, refs, servers, graph, change, open, go, selection, select }} block={node} panel={ready} />
+    ? <RemoteFields {...{ json, tab, refs, servers, graph, change, open, go, selection, select }} block={node} panel={ready} />
     : tab === 'traffic' ? null : <div className="fb-selection"><p>{error || panel?.error ||
       (demo ? 'В примере используются вымышленные серверы. Настройки Xray доступны в рабочей схеме.'
         : panel?.connected ? 'Загрузка данных панели…' : 'Для работы с профилями и хостами подключите API-токен в разделе «Remnawave».')}</p></div>;
-  const title = box ? 'Xray · ' + box.name : kinds[node.kind];
+  const title = kinds[node.kind];
   const heading = <div className="fb-heading">
     <i><Icon name={node.kind} /></i>
-    <div><h2>{title}</h2><p>{node.servers ? 'Настройте сервер, подключение, защиту и маршруты ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
+    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + box.name : node.servers ? 'Настройте сервер, подключение, защиту и маршруты ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
   </div>;
-  return <Modal wide title={title} heading={heading} close={close}>
-    <div className="studio-form fb-editor">
+  return <Modal wide title={title} heading={heading} close={() => finish(close)}>
+    <div className="studio-form fb-editor" inert={saving}>
       <div className="fb-work">
         <Tabs {...{ tab, tabs, go, issues, id }} />
         <div role="tabpanel" id={id + '-body'} aria-labelledby={id + tab} tabIndex={0} key={tab} className="fb-content">
@@ -228,16 +244,12 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
       </div>
       <div className="actions fb-footer">
         {edit && !fixed(node.kind) && <Action className="danger" onClick={async () => {
-          if (await ask(removalMessage(graph, block))) update(removeBlock(graph, node.id));
+          if (await ask(removalMessage(graph, block) + (dirty ? ' Неприменённые изменения JSON будут потеряны.' : ''))) update(removeBlock(graph, node.id));
         }}>Удалить</Action>}
-        <button type="button" onClick={close}>Отмена</button>
-        <button type="button" className="primary" disabled={!result.next} onClick={() => update(result.next)}>Готово</button>
+        <button type="button" onClick={() => finish(close)}>Отмена</button>
+        <button type="button" className="primary" disabled={!result.next} onClick={() => finish(() => update(result.next))}>Готово</button>
       </div>
     </div>
-    <RemoteEditor modal={remote} close={() => open(null)} saved={value => {
-      accept(value);
-      report('Изменения сохранены в Remnawave. Сверьте поля черновика.');
-      open(null);
-    }} />
+    <RemoteEditor modal={remote} close={() => open(null)} saved={saved} />
   </Modal>;
 }

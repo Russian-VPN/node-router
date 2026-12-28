@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Action } from './ui.jsx';
-import { openProfile, readProfile } from './remnawave.jsx';
+import { openProfile, ProfileForm, readProfile } from './remnawave.jsx';
 import { inboundSection, sections } from './flow-block.js';
 import { hostsFor, hostsForProxy, selectedHost, sourceProfiles } from './flow-remnawave.js';
 
@@ -37,35 +37,57 @@ export function HostFields({ panel, hosts, block, graph, change, open, selection
   </>;
 }
 
-function InboundSettings({ panel, profile, inbound, tab, open }) {
-  const [details, show] = useState(null);
-  // Load private profile data only after an explicit request. Keep it out of the canvas.
-  async function load(edit) {
-    const current = await readProfile(panel, profile.uuid);
-    const fragment = inboundSection(current.config, inbound.tag, tab);
-    const value = fragment.original;
-    if (edit) return open({ panel, profile: current, initial: value,
-      fragment: { ...fragment, title: sections[tab] + ' · ' + inbound.tag } });
-    if (tab === 'protection') show([['Транспорт', value.network || inbound.network], ['Защита', value.security || 'не задана']]);
-    if (tab === 'sniffing') show([['Распознавание', value.enabled ? 'Включено' : 'Выключено'],
-      ['Протоколы', value.destOverride?.join?.(', ')], ['Только маршрутизация', value.routeOnly ? 'Да' : 'Нет']]);
-    if (tab === 'fallbacks') show(value.length ? value.map((r, i) =>
-      [r.name || 'Маршрут ' + (i + 1), [r.path, r.alpn, r.dest].filter(Boolean).join(' · ')]) : [['Запасные маршруты', 'Не заданы']]);
-    if (tab === 'network') show([['Прослушивание', current.config.inbounds.find(i => i.tag === inbound.tag).listen],
-      ['Сетевой интерфейс', value.interface], ['Метка трафика', value.mark]]);
+function InboundSettings({ panel, profile, inbound, tab, json }) {
+  const { drafts, setDrafts, setSaving, saved } = json;
+  const { id } = panel;
+  const { uuid } = profile;
+  const { tag } = inbound;
+  const key = JSON.stringify([id, uuid, inbound.uuid, tag, tab]);
+  const draft = drafts[key];
+  const [loaded, setLoaded] = useState(null);
+  const [request, retry] = useState(0);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setError('');
+    readProfile(id, uuid).then(current => {
+      if (!active) return;
+      const section = inboundSection(current.config, tag, tab);
+      const fragment = { ...section, tag, title: sections[tab] + ' · ' + tag };
+      if (tab === 'network') fragment.listen = current.config.inbounds.find(i => i.tag === tag).listen;
+      setLoaded({ current, fragment, original: JSON.stringify(section.original, null, 2) });
+    }).catch(e => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [id, uuid, tag, tab, request]);
+
+  // Other tabs can change the same profile, including sockopt inside streamSettings.
+  // Reuse the draft only if its own section still matches the latest profile.
+  const conflict = draft && loaded && draft.original !== loaded.original;
+  function edit(text) {
+    setDrafts(previous => {
+      const next = { ...previous };
+      if (text === loaded.original) delete next[key];
+      else next[key] = { original: draft?.original ?? loaded.original, text };
+      return next;
+    });
   }
-  const label = { protection: 'streamSettings', sniffing: 'sniffing', fallbacks: 'fallbacks', network: 'sockopt' }[tab];
+  function applied(value) {
+    edit(loaded.original);
+    setLoaded(null);
+    retry(n => n + 1);
+    saved(value);
+  }
   return <div className="rw-block">
-    <div className="rw-block-row"><div><small>Профиль Xray · {profile.name}</small><strong>{inbound.tag} · {label}</strong></div>
-      <Action onClick={() => load(false)}>{details ? 'Обновить данные' : 'Показать настройки'}</Action>
-      <Action onClick={() => load(true)}>Изменить JSON</Action>
-    </div>
-    {details?.map(([key, value], i) => <div className="fb-pair" key={i}><small>{key}</small><span>{String(value ?? 'Не задано')}</span></div>)}
-    <small>Изменения профиля затронут все назначенные ему ноды. Потребуется подтверждение.</small>
+    {loaded ? <ProfileForm panel={panel} profile={loaded.current} fragment={loaded.fragment}
+      original={loaded.original} text={draft?.text ?? loaded.original} edit={edit} setSaving={setSaving}
+      conflict={conflict} saved={applied} />
+      : error ? <div className="rw-block-row"><small className="bad" role="alert">{error}</small>
+        <button type="button" onClick={() => retry(n => n + 1)}>Повторить</button></div>
+      : <small role="status">Загрузка JSON · {profile.name} · {tag}…</small>}
   </div>;
 }
 
-export function RemoteFields({ tab, panel, refs, block, servers, graph, change, open, go, selection, select }) {
+export function RemoteFields({ tab, panel, refs, block, servers, graph, change, open, go, selection, select, json }) {
   const shared = { panel, block, graph, change, open, selection, select };
   const bound = refs.filter(r => r.node);
   if (tab === 'hosts') {
@@ -112,9 +134,9 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
   });
   if (!active.length) return <button type="button" onClick={() => go('connection')}>Выбрать активный вход Xray</button>;
   return active.map(({ profile, inbound }) => <div className="stack" key={profile.uuid + inbound.uuid}>
+    <InboundSettings key={JSON.stringify([panel.id, profile.revision, inbound.tag])} {...{ panel, profile, inbound, tab, json }} />
     {tab === 'protection' && block.kind === 'remna' && <div className="rw-block">
       <HostFields {...shared} hosts={hostsFor(panel, profile, inbound)} />
     </div>}
-    <InboundSettings key={profile.revision} {...{ panel, profile, inbound, tab, open }} />
   </div>);
 }

@@ -97,3 +97,23 @@ test('profile edits affect only the chosen fragment and preserve unrelated setti
   assert.throws(() => inboundSection(config, 'IN', 'network').replace(null));
   assert.throws(() => inboundSection(config, 'IN', 'fallbacks').replace([1]));
 });
+
+test('Remnawave Node tabs expose the active inbound JSON and reflect overlapping socket changes', () => {
+  const settings = { network: 'tcp', sockopt: { mark: 9 } };
+  const config = { inbounds: [{ tag: 'IN', streamSettings: settings, sniffing: { enabled: true } }] };
+  for (const [tab, path, expected] of [
+    ['protection', 'streamSettings', settings],
+    ['network', 'streamSettings.sockopt', { mark: 9 }],
+    ['sniffing', 'sniffing', { enabled: true }],
+    ['fallbacks', 'settings.fallbacks', []],
+  ]) {
+    assert.ok(blockTabs('remna', 'server').includes(tab));
+    const section = inboundSection(config, 'IN', tab);
+    assert.equal(section.path, path);
+    assert.deepEqual(section.original, expected);
+  }
+  const next = inboundSection(config, 'IN', 'network').replace({ mark: 10 });
+  assert.notDeepEqual(inboundSection(next, 'IN', 'protection').original, settings);
+  assert.equal(inboundSection(next, 'IN', 'protection').original.sockopt.mark, 10);
+  assert.equal(settings.sockopt.mark, 9);
+});
