@@ -14,7 +14,7 @@ import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } f
 import { Action, api, enc, useDialogs } from './ui.jsx';
 import { removalMessage, removeBlock, paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
-import { EdgeDialog, LinkDialog, ListDialog, PlanDialog } from './flow-dialogs.jsx';
+import { EdgeDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
@@ -244,7 +244,6 @@ function Editor({ initial, onPending }) {
   const [modal, open] = useState(null);
   const [error, fail] = useState('');
   const [busy, saving] = useState(false);
-  const [full, expand] = useState(false);
   const lock = useRef(false);
   const [raised, raise] = useState(null);
   const [inventory, setInventory] = useState(initial.servers);
@@ -344,15 +343,8 @@ function Editor({ initial, onPending }) {
     const timer = !error && !busy ? setTimeout(save, 1000) : null;
     return () => { clearTimeout(timer); window.removeEventListener('beforeunload', leave); };
   }, [draft, busy, dirty, error]);
-  useEffect(() => {
-    const escape = e => {
-      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { expand(false); refit(); }
-    };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
-  }, []);
   const edit = id => open({ block: graph.nodes.find(n => n.id === id) });
-  return <FlowPanelProvider demo={!!example}><section className={'studio' + (full ? ' studio-full' : '')}>
+  return <FlowPanelProvider demo={!!example}><section className="studio">
     <div className="studio-head">
       <div><h1>Flow Studio</h1><p>Блоки {graph.nodes.length} · Связи {graph.edges.length}</p></div>
       <div className="studio-actions">
@@ -392,10 +384,7 @@ function Editor({ initial, onPending }) {
           if (await ask('Разместить сервисы по привязкам из реестра (' + count + ')? Раскладка изменится, внутренние связи станут визуальными. Проверьте порты перед публикацией.'))
             update(grouped, true);
         }}>Сгруппировать по серверам</Action>}
-      <button onClick={() => open({ list: true })}>Список</button>
-      <button onClick={() => open({ link: true })}><Icon name="link" />Связать</button>
       <button onClick={() => update(graph.nodes.some(n => n.kind === 'server') ? arrangeServers(graph) : arrange(graph), true)}><Icon name="arrange" />Упорядочить</button>
-      <button title="На весь экран" aria-label="На весь экран" aria-pressed={full} onClick={() => { expand(!full); refit(); }}><Icon name="full" /></button>
     </div>
     <StudioCanvas raised={raised} raise={raise} dns={dns} graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
     {modal?.picker && <ServicePicker graph={graph} {...modal.picker} open={open} close={close} />}
@@ -406,9 +395,7 @@ function Editor({ initial, onPending }) {
       remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && modal.block.kind !== 'internet' && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
-    {modal?.link && <LinkDialog {...{ graph, close, open }} />}
     {modal?.edge && <EdgeDialog graph={graph} servers={servers} demo={!!example} edge={modal.edge} close={close} update={update} />}
-    {modal?.list && <ListDialog graph={graph} close={close} open={open} />}
     {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
   </section></FlowPanelProvider>;
 }

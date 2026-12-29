@@ -1,6 +1,5 @@
 .studio-main { max-width:none; padding:0; min-width:0 }
 .studio { height:100dvh; min-height:500px; display:flex; flex-direction:column; background:#0e141e; overflow:hidden }
-.studio-full { position:fixed; inset:0; z-index:20; min-height:0 }
 .studio-head,.studio-toolbar,.studio-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
 .studio-head { padding:21px 26px; justify-content:space-between; gap:14px; background:linear-gradient(105deg,#192534,#101722) }
 .studio h1 { font-size:25px; margin:0 0 3px; letter-spacing:-.03em }
@@ -75,7 +74,7 @@
   .studio-palette button { padding:6px 8px; min-height:32px }
 }
 @media(max-width:800px) {
-  .studio:not(.studio-full) { height:calc(100dvh - 154px); min-height:520px }
+  .studio { height:calc(100dvh - 154px); min-height:520px }
   .studio-head { gap:8px }
   .studio h1 { font-size:20px }
   .studio-head>div:first-child { display:flex; gap:12px; align-items:center }
@@ -109,7 +108,7 @@
   .studio-toolbar,.studio-actions { gap:3px }
   .studio-toolbar button,.studio-actions button { padding:5px 6px; font-size:11px }
   .studio-actions .icon { display:none }
-  .studio:not(.studio-full) { height:calc(100dvh - 182px) }
+  .studio { height:calc(100dvh - 182px) }
 }
 
 .flow-help {

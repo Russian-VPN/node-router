@@ -6,11 +6,11 @@ import { DnsResult, useDns } from './flow-dns.jsx';
 import { HostFields } from './flow-remnawave-fields.jsx';
 import { RemoteEditor, FlowProfile, useFlowPanel } from './remnawave.jsx';
 import { useState } from 'react';
-import { canConnect, fields, kinds, parseGraph, router } from '../shared/flow.js';
+import { fields, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
 import geosite from './geosite.json';
 import { Icon } from './flow-icons.jsx';
-import { link, mergeProfile, proxyInputs, saveFile } from './flow-data.js';
+import { mergeProfile, proxyInputs, saveFile } from './flow-data.js';
 
 const hints = {
   geosite: 'youtube, category-ru', geoip: 'ru, de, private', domain: 'example.org, example.com', port: '80, 443, 1000-2000', network: 'tcp, udp',
@@ -67,31 +67,6 @@ function ConnectionAddress({ graph, servers, to, demo, value, change, remove, op
     {panel?.connected && panel.hosts && <HostFields {...{ graph, panel, open, selection, select, change }}
       block={value} hosts={panel.hosts} />}
   </div>;
-}
-
-export function LinkDialog({ graph, close, open }) {
-  const [from, source] = useState('');
-  const [to, target] = useState('');
-  const node = graph.nodes.find(n => n.id === from);
-  const label = n => (n.parent ? graph.nodes.find(box => box.id === n.parent)?.name + ' / ' : '') + n.name;
-  const options = nodes => <><option value="">Выберите блок</option>{nodes.map(n => <option key={n.id} value={n.id}>{label(n)}{n.name !== kinds[n.kind] && ' · ' + kinds[n.kind]}</option>)}</>;
-  return <Modal title="Новая связь" close={close}>
-    <Form className="studio-form" onSave={() => {
-      if (graph.edges.some(e => e.source === from && e.target === to)) throw new Error('Такая связь уже существует');
-      open({ edge: link(from, to) });
-    }}>
-      <label>Откуда<select required value={from} onChange={e => { source(e.target.value); target(''); }}>
-        {options(graph.nodes.filter(n => !['internet','block','server'].includes(n.kind)))}
-      </select></label>
-      <label>Куда<select required disabled={!node} value={to} onChange={e => target(e.target.value)}>
-        {options(graph.nodes.filter(n => canConnect(node, n)))}
-      </select></label>
-      <div className="row actions">
-        <button type="button" onClick={close}>Отмена</button>
-        <button className="primary" disabled={!from || !to}>Далее</button>
-      </div>
-    </Form>
-  </Modal>;
 }
 
 export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
@@ -209,25 +184,6 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
       </div>
     </Form>
     <RemoteEditor modal={remote} close={() => open(null)} saved={value => { accept(value); open(null); }} />
-  </Modal>;
-}
-
-export function ListDialog({ graph, close, open }) {
-  const name = id => {
-    const n = graph.nodes.find(n => n.id === id);
-    return n.parent ? graph.nodes.find(b => b.id === n.parent).name + ' / ' + n.name : n.name;
-  };
-  return <Modal title="Блоки и связи" close={close}>
-    <div className="studio-list">
-      {graph.nodes.filter(n => n.kind !== 'internet').map(n => <button key={n.id} onClick={() => open({ block: n })}>
-        <Icon name={n.kind} />{name(n.id)}
-      </button>)}
-      <h2>Маршруты</h2>
-      {graph.edges.map(e => <button key={e.source + ':' + e.target} onClick={() => open({ edge: e })}>
-        {name(e.source)} → {name(e.target)}{e.outboundTag && ' · ' + e.outboundTag}{e.sni && ' · SNI ' + e.sni}{e.domain && ' → ' + e.domain}{e.port ? ':' + e.port : ''}{e.endpoints?.map(a => ' · ' + a.host + ':' + a.port)}{e.priority ? ' · #' + e.priority : ''}
-      </button>)}
-      <button className="primary" onClick={() => open({ link: true })}>Добавить связь</button>
-    </div>
   </Modal>;
 }
 
