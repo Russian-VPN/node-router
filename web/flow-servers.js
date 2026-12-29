@@ -13,7 +13,7 @@ export function visibleConnections(graph) {
   const visible = n => nodes.get(n.parent)?.collapsed ? n.parent : n.id;
   const expanded = new Map(graph.nodes.filter(n => n.kind === 'server' && !n.collapsed)
     .map(n => [n.id, listenersByPort(graph, n.id)]));
-  return graph.edges.flatMap(edge => {
+  const paths = graph.edges.flatMap(edge => {
     const from = nodes.get(edge.source);
     const source = visible(from);
     const target = visible(nodes.get(edge.target));
@@ -22,12 +22,26 @@ export function visibleConnections(graph) {
     if (!listeners) return [{ edge, source, target }];
     const destination = port => listeners.get(port)?.id || target;
     const targets = new Set();
-    for (const port of requestedPorts(graph, edge, from, listeners)) targets.add(destination(port));
+    for (const port of requestedPorts(edge, listeners)) targets.add(destination(port));
     if (!targets.size) return [{ edge, source, target }];
     return [...targets].map(id => ({
       edge, source, target: id, unresolved: id === target,
       endpoints: edge.endpoints?.filter(a => destination(a.port) === id),
     }));
+  });
+  // Routes sharing a visible line are selectable in the same editor.
+  const routes = new Map();
+  return paths.filter(path => {
+    if (!path.edge.sni) return true;
+    const key = path.edge.source + ':' + path.edge.target + ':' + path.target;
+    const first = routes.get(key);
+    if (first) {
+      first.routeCount++;
+      return false;
+    }
+    path.routeCount = 1;
+    routes.set(key, path);
+    return true;
   });
 }
 
@@ -57,7 +71,7 @@ function freePosition(items, preferred) {
   }
 }
 
-// Prior versions stored unused canvas coordinates on grouped services.
+// Group newly assigned services without moving already placed siblings.
 export function positionServices(graph) {
   const placed = graph.nodes.filter(n => n.parent && n.positioned && n.x >= left &&
     n.x <= fullWidth - left - card.width && n.y >= top && n.y <= 20000);
@@ -178,7 +192,7 @@ export function groupAssigned(graph, servers) {
     const to = nodes.find(n => n.id === edge.target);
     if (!box || box === from.parent) return edge;
     const route = { ...edge, target: box };
-    if (from.kind === 'haproxy' || router(from.kind)) route.port = to.port;
+    if (from.kind === 'haproxy' || from.kind === 'cdn' || router(from.kind)) route.port = to.port;
     if (from.kind === 'haproxy') route.sni = to.sni;
     return route;
   });

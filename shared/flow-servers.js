@@ -27,10 +27,25 @@ export function listenersByPort(graph, boxId) {
   return ports;
 }
 
-export function requestedPorts(graph, edge, from, listeners) {
-  const incoming = from.kind === 'dns' ? graph.edges.filter(e => e.target === from.id).map(e => e.port)
-    : edge.port ? [edge.port] : (edge.endpoints || []).map(e => e.port);
-  return incoming.length ? new Set(incoming) : listeners.keys();
+export function requestedPorts(edge, listeners) {
+  if (edge.port) return [edge.port];
+  return edge.endpoints?.length ? new Set(edge.endpoints.map(e => e.port)) : listeners.keys();
+}
+
+export function cycleRoot(nodes, edges) {
+  const children = new Map(nodes.map(n => [n.id, []]));
+  for (const edge of edges) children.get(edge.source).push(edge.target);
+  const seen = new Set(), pending = new Set();
+  function visit(id) {
+    if (pending.has(id)) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    pending.add(id);
+    const cycle = children.get(id).some(visit);
+    pending.delete(id);
+    return cycle;
+  }
+  return nodes.find(n => visit(n.id));
 }
 
 export function serviceGraph(graph, servers) {
@@ -51,26 +66,15 @@ export function serviceGraph(graph, servers) {
     const from = index.get(edge.source), to = index.get(edge.target);
     if (visualLink(from, to)) continue;
     const proxy = from.kind === 'haproxy';
-    const viaDns = proxy && to.kind === 'dns';
-    const destination = viaDns ? index.get(graph.edges.find(e => e.source === to.id)?.target) : to;
-    if (viaDns && destination?.kind !== 'server') {
-      problem(to, 'укажите сервер назначения для HAProxy');
-      continue;
-    }
-    if (destination.kind !== 'server') {
+    if (to.kind !== 'server') {
       edges.push(edge);
       continue;
     }
-    const box = destination;
-    const ports = listeners.get(box.id);
-    for (const port of requestedPorts(graph, edge, from, ports)) {
+    const ports = listeners.get(to.id);
+    for (const port of requestedPorts(edge, ports)) {
       const child = ports.get(port);
       if (!child) {
-        if (!ports.has(port)) problem(box, 'нет приложения на порту ' + port);
-        continue;
-      }
-      if (decorative(child)) {
-        if (proxy) problem(box, 'на порту ' + port + ' нет входа Xray');
+        if (!ports.has(port)) problem(to, 'нет приложения на порту ' + port);
         continue;
       }
       if (proxy && (child.kind !== 'remna' || child.parent === from.parent)) {
@@ -81,25 +85,11 @@ export function serviceGraph(graph, servers) {
         problem(from, 'выберите порт Remnawave Node');
         continue;
       }
-      edges.push({ ...edge, target: child.id,
-        ...(edge.endpoints && { endpoints: edge.endpoints.filter(a => a.port === port) }),
-        ...(viaDns ? { domain: to.domain } : {}) });
+      if (!decorative(child)) edges.push({ ...edge, target: child.id });
     }
-    // DNS is a dependency, never an extra Xray or HAProxy hop.
-    if (viaDns) edges.push({ ...edge, dependency: true });
   }
-  // A return path can be hidden behind a server boundary in the saved graph.
-  const seen = new Set(), pending = new Set();
-  function visit(id) {
-    if (pending.has(id)) return true;
-    if (seen.has(id)) return false;
-    seen.add(id);
-    pending.add(id);
-    const cycle = edges.some(e => e.source === id && !e.dependency && visit(e.target));
-    pending.delete(id);
-    return cycle;
-  }
-  const root = nodes.find(n => visit(n.id));
+  // Resolving ports can reveal a cycle hidden by VPS boundaries.
+  const root = cycleRoot(nodes, edges);
   if (root) problem(root, 'маршрут между сервисами образует цикл');
   return { nodes, edges, issues };
 }

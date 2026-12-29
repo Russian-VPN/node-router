@@ -11,9 +11,9 @@ function ProfileActions({ panel, profile, node, open }) {
   </div>;
 }
 
-export function HostFields({ panel, hosts, block, graph, change, open, selection, select }) {
+export function HostFields({ panel, hosts, block, change, open, selection, select }) {
   const external = 'host' in block;
-  const host = hosts.find(h => h.uuid === selection) || selectedHost(hosts, block, graph);
+  const host = hosts.find(h => h.uuid === selection) || selectedHost(hosts, block);
   const profile = host && panel.profiles.find(p => p.uuid === host.profileId);
   if (panel.hostsError) return <small className="bad">{panel.hostsError}</small>;
   if (!hosts.length) return <small>Подходящих хостов в Remnawave нет.</small>;
@@ -29,9 +29,8 @@ export function HostFields({ panel, hosts, block, graph, change, open, selection
       <div className="rw-block-row">
         <small>{host.address}:{host.port}{host.sni && ' · SNI ' + host.sni}{host.isDisabled && ' · отключён'}</small>
         {external && <button type="button" onClick={() => change({ host: host.address, port: host.port })}>Взять адрес и порт</button>}
-        {!block.parent && 'sni' in block && host.sni && <button type="button" onClick={() => change({ sni: host.sni })}>Взять SNI</button>}
       </div>
-      {!block.servers && profile && <ProfileActions panel={panel} profile={profile} open={open} />}
+      {profile && <ProfileActions panel={panel} profile={profile} open={open} />}
     </>}
   </>;
 }
@@ -82,7 +81,7 @@ function ProfileSettings({ panel, profile, json }) {
 }
 
 export function RemoteFields({ tab, panel, refs, block, servers, graph, change, open, go, selection, select, json }) {
-  const shared = { panel, block, graph, change, open, selection, select };
+  const shared = { panel, block, change, open, selection, select };
   const bound = refs.filter(r => r.node);
   if (tab === 'hosts' && !block.servers) {
     const proxy = block.kind === 'haproxy';

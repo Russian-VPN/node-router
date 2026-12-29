@@ -42,44 +42,6 @@ export function changeDomain(graph, previous, value) {
   return { ...graph, domains, edges };
 }
 
-// Collapse complete DNS paths into direct connections. Keep ambiguous
-// legacy branches editable instead of silently dropping or inventing routes.
-export function migrateDns(graph) {
-  const nodes = new Map(graph.nodes.map(n => [n.id, n]));
-  const domains = new Map((graph.domains || []).map(d => [d.domain, d]));
-  let edges = graph.edges;
-  for (const dns of graph.nodes.filter(n => n.kind === 'dns')) {
-    const existing = domains.get(dns.domain);
-    if (!existing?.ip) domains.set(dns.domain, { domain: dns.domain, ip: dns.ip || '' });
-    if (existing?.ip && dns.ip && existing.ip !== dns.ip) continue;
-    const incoming = edges.filter(e => e.target === dns.id);
-    const outgoing = edges.filter(e => e.source === dns.id);
-    if (!incoming.length && !outgoing.length) { nodes.delete(dns.id); continue; }
-    if (!incoming.length || outgoing.length !== 1) continue;
-    const target = outgoing[0].target;
-    const next = edges.filter(e => e.target !== dns.id && e.source !== dns.id);
-    const ok = incoming.every(e => {
-      const kind = nodes.get(e.source)?.kind;
-      const index = next.findIndex(item => item.source === e.source && item.target === target);
-      if (kind === 'gateway') {
-        const endpoint = { host: dns.domain, port: e.port };
-        if (index < 0) next.push({ ...outgoing[0], source: e.source, endpoints: [endpoint] });
-        else {
-          const direct = next[index];
-          if (!direct.endpoints?.length || direct.endpoints.length >= 80) return false;
-          if (!direct.endpoints.some(a => a.host === endpoint.host && a.port === endpoint.port))
-            next[index] = { ...direct, endpoints: direct.endpoints.concat(endpoint) };
-        }
-      } else if (kind === 'haproxy' && nodes.get(target)?.kind === 'server' && index < 0) {
-        next.push({ ...e, target, domain: dns.domain });
-      } else return false;
-      return true;
-    });
-    if (ok) { nodes.delete(dns.id); edges = next; }
-  }
-  return { ...graph, nodes: [...nodes.values()], edges, ...(domains.size && { domains: [...domains.values()] }) };
-}
-
 export function targetHost(graph, servers, target) {
   const n = graph.nodes.find(item => item.id === target);
   const id = n?.serverId || (n?.servers?.length === 1 && n.servers[0]);

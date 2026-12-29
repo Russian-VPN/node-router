@@ -40,7 +40,6 @@
 .fb-cards button[aria-pressed=true] small { color:#b6cdc0 }
 .fb-cards button:has(span) strong { padding-right:52px }
 .fb-cards button span { position:absolute; right:10px; top:10px; padding:1px 6px; background:#ffffff0a; border:1px solid #ffffff15; border-radius:6px; color:#c6d6e9; font-size:10px }
-.fb-content .studio-profile pre { white-space:pre-wrap; max-height:none }
 .fb-editor .fb-footer { margin:0; padding:15px 0 18px; flex-wrap:wrap }
 .fb-footer .danger { margin-right:auto }
 .fb-footer .primary { min-width:84px }

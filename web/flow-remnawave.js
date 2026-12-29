@@ -1,3 +1,5 @@
+import { listenersByPort } from '../shared/flow-servers.js';
+
 // Resolve only unambiguous inventory bindings. A shared profile or the name
 // of a block alone never identifies a server or authorizes a panel change.
 export function matches(node, host) {
@@ -36,25 +38,9 @@ export function hostsFor(panel, profile, inbound) {
   return panel.hosts.filter(h => h.profileId === profile.uuid && h.inboundId === inbound.uuid);
 }
 
-export function selectedHost(hosts, block, graph) {
-  const endpoint = (host, entry) => host.address.toLowerCase() === entry.host?.toLowerCase() && host.port === entry.port;
-  const matched = hosts.filter(h => block.host ? endpoint(h, block) :
-    block.sni && h.sni.toLowerCase() === block.sni.toLowerCase());
-  if (matched.length === 1) return matched[0];
-  if (matched.length < 2 || !block.sni) return null;
-  // Several public endpoints can share an SNI and an Xray inbound. Only use
-  // an upstream address that is explicitly present in the local diagram.
-  const parents = graph.nodes.filter(n => n.host && graph.edges.some(e => e.source === n.id && e.target === block.id));
-  const upstream = graph.edges.filter(e => e.target === block.id).map(e => e.source);
-  for (const edge of graph.edges) {
-    if (edge.target === block.id || upstream.includes(edge.target)) parents.push(...(edge.endpoints || []));
-  }
-  for (const node of graph.nodes.filter(n => n.kind === 'dns' && upstream.includes(n.id))) {
-    const client = graph.edges.find(e => e.target === node.id && e.source === 'gateway');
-    if (client) parents.push({ host: node.domain, port: client.port });
-  }
-  const exact = matched.filter(h => parents.some(parent => endpoint(h, parent)));
-  return exact.length === 1 ? exact[0] : null;
+export function selectedHost(hosts, block) {
+  const matches = hosts.filter(h => h.address.toLowerCase() === block.host?.toLowerCase() && h.port === block.port);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 export function chooseNode(panel, node, servers, block) {
@@ -81,12 +67,17 @@ export function internetExits(panel, source, servers) {
 }
 
 export function hostsForProxy(panel, graph, block, servers) {
-  const targets = graph.edges.filter(e => e.source === block.id).map(e => graph.nodes.find(n => n.id === e.target));
-  return panel.hosts.filter(host => targets.some(target => {
-    if (!target?.sni || target.sni.toLowerCase() !== host.sni.toLowerCase()) return false;
-    const refs = blockBindings(panel, target, servers);
-    return refs.length === 1 && hostsFor(panel, refs[0].profile, refs[0].inbound).includes(host);
-  }));
+  const found = new Set();
+  for (const edge of graph.edges.filter(e => e.source === block.id)) {
+    const target = graph.nodes.find(n => n.id === edge.target);
+    const input = target.kind === 'server' ? listenersByPort(graph, target.id).get(edge.port) : target;
+    if (input?.kind !== 'remna' || (block.parent && block.parent === input.parent)) continue;
+    const refs = blockBindings(panel, input, servers);
+    if (refs.length !== 1) continue;
+    for (const host of hostsFor(panel, refs[0].profile, refs[0].inbound))
+      if (host.sni.toLowerCase() === (edge.sni || input.sni)?.toLowerCase()) found.add(host);
+  }
+  return [...found];
 }
 
 // A route to a VPS selects its receiving service by port.

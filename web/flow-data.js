@@ -1,8 +1,7 @@
 import { listenersByPort } from '../shared/flow-servers.js';
-import { emptyGraph, kinds, fixed, exit, newBlock, parseGraph } from '../shared/flow.js';
+import { emptyGraph, kinds, fixed, newBlock, parseGraph } from '../shared/flow.js';
 
-// Keep legacy exits readable in saved diagrams, but exclude them from new blocks.
-export const paletteKinds = Object.keys(kinds).filter(kind => !fixed(kind) && !exit(kind) && !['panel', 'dns'].includes(kind));
+export const paletteKinds = Object.keys(kinds).filter(kind => !fixed(kind) && kind !== 'panel');
 
 export const link = (source, target) => ({ source, target, priority: 0, conditions: [] });
 
@@ -58,7 +57,7 @@ export function proxyInputs(graph, target) {
 export function replaceBlock(graph, node) {
   const exists = graph.nodes.some(n => n.id === node.id);
   const nodes = exists ? graph.nodes.map(n => n.id === node.id ? node : n) : graph.nodes.concat(node);
-  let edges = !exists && exit(node.kind) ? graph.edges.concat(link(node.id, 'internet')) : graph.edges;
+  let edges = graph.edges;
   // A proxy route is stored by port. Follow only an unambiguous existing listener.
   if (node.parent && node.kind === 'remna') {
     const previous = proxyInputs(graph, node.parent).find(service => service.id === node.id);
@@ -75,7 +74,10 @@ export function replaceBlock(graph, node) {
 
 export function removalMessage(graph, node) {
   if (!node.parent) return 'Убрать блок и все его связи со схемы? Сервер останется в реестре.';
-  const name = id => graph.nodes.find(n => n.id === id).name;
+  const name = id => {
+    const item = graph.nodes.find(n => n.id === id);
+    return item.name || kinds[item.kind];
+  };
   const links = graph.edges.filter(e => e.source === node.id || e.target === node.id)
     .map(e => name(e.source) + ' → ' + name(e.target));
   const messages = ['Убрать «' + name(node.id) + '» из «' + name(node.parent) + '» на схеме?'];
@@ -115,11 +117,4 @@ export function mergeProfile(profile, routing) {
     throw new Error('Проверьте формат правил исходного профиля');
   if (rules.some(r => r.inboundTag?.includes(inbound))) throw new Error('В профиле уже есть правила для этого входа. Сверьте их с экспортом вручную.');
   return { ...profile, routing: { ...profile.routing, rules: [...rules, ...routing.rules] } };
-}
-
-// Update legacy defaults on load without rewriting the saved diagram.
-export function withCurrentNames(graph) {
-  const nodes = graph.nodes.map(node => node.kind === 'gateway' && node.name === 'Balanced Gateway'
-    ? { ...node, name: kinds.gateway } : node);
-  return { ...graph, nodes };
 }

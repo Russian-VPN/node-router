@@ -10,7 +10,7 @@ import { fields, parseGraph, router } from '../shared/flow.js';
 import { Action, Form, Modal, api, useDialogs } from './ui.jsx';
 import geosite from './geosite.json';
 import { Icon } from './flow-icons.jsx';
-import { mergeProfile, proxyInputs, saveFile } from './flow-data.js';
+import { link, mergeProfile, proxyInputs, saveFile } from './flow-data.js';
 
 const hints = {
   geosite: 'youtube, category-ru', geoip: 'ru, de, private', domain: 'example.org, example.com', port: '80, 443, 1000-2000', network: 'tcp, udp',
@@ -64,18 +64,18 @@ function ConnectionAddress({ graph, servers, to, demo, value, change, remove, op
     <AddressField {...{ graph, servers, to, demo }} value={value.host} change={host => change({ host })} />
     <label>Порт<input type="number" min="1" max="65535" required={!!value.host.trim()}
         value={value.port || ''} onChange={e => change({ port: Number(e.target.value) })} /></label>
-    {panel?.connected && panel.hosts && <HostFields {...{ graph, panel, open, selection, select, change }}
+    {panel?.connected && panel.hosts && <HostFields {...{ panel, open, selection, select, change }}
       block={value} hosts={panel.hosts} />}
   </div>;
 }
 
-export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
+export function EdgeDialog({ graph, edge, switchEdge, close, update, servers, demo }) {
   const { accept, panel, error } = useFlowPanel();
   const [remote, open] = useState(null);
   const [addresses, setAddresses] = useState(() => (edge.endpoints?.length ? edge.endpoints : [{ host: '', port: 443 }])
     .map((item, key) => ({ ...item, key })));
   const { source: from, target: to } = edge;
-  const edit = graph.edges.some(e => e.source === edge.source && e.target === edge.target);
+  const edit = graph.edges.includes(edge);
   const node = graph.nodes.find(n => n.id === from);
   const end = graph.nodes.find(n => n.id === to);
   const internet = router(node?.kind) && end?.kind === 'internet';
@@ -87,9 +87,9 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
   const [rows, set] = useState(edge.conditions.length ? edge.conditions.map(c => ({ type: c.type, text: c.values.join(', ') })) : [{ type: 'geosite', text: '' }]);
   const replace = (i, row) => set(rows.map((r, k) => i === k ? row : r));
   const visual = visualLink(node, end);
-  const proxy = node?.kind === 'haproxy' && ['server','dns'].includes(end?.kind);
-  const directProxy = proxy && end.kind === 'server';
-  const inputs = directProxy ? proxyInputs(graph, to) : [];
+  const proxy = node?.kind === 'haproxy' && end?.kind === 'server';
+  const routes = proxy ? graph.edges.filter(e => e.source === from && e.target === to) : [];
+  const inputs = proxy ? proxyInputs(graph, to) : [];
   const [selected, selectInput] = useState(() => inputs.find(n => n.port === edge.port)?.id ||
     (!edge.port && inputs.length === 1 ? inputs[0].id : ''));
   const receiver = inputs.find(n => n.id === selected);
@@ -102,20 +102,19 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
   if (internet) next.outboundTag = outbound.trim();
   const client = node?.kind === 'gateway';
   const [port, setPort] = useState(edge.port || 443);
-  const dns = end?.kind === 'dns';
-  const needsPort = dns || proxy || (router(node?.kind) && end?.kind === 'server');
-  if (directProxy && override) next.domain = destination.trim();
+  const needsPort = end.kind === 'server' && !client;
+  if (proxy && override) next.domain = destination.trim();
   if (proxy) next.sni = sni.trim();
-  if (needsPort) next.port = directProxy ? receiver?.port : port;
+  if (needsPort) next.port = proxy ? receiver?.port : port;
   else if (client) {
     const endpoints = addresses.filter(a => a.host.trim()).map(({ key, ...a }) => ({ ...a, host: a.host.trim() }));
     if (endpoints.length) next.endpoints = endpoints;
   }
-  const without = { ...graph, domains: domainList(graph), edges: graph.edges.filter(e => e.source !== edge.source || e.target !== edge.target) };
+  const without = { ...graph, domains: domainList(graph), edges: graph.edges.filter(e => e !== edge) };
   return <Modal title={client ? 'Подключение клиента' : 'Маршрутизация'} close={close}>
     <Form className="studio-form" onSave={() => {
-      if (directProxy && override && !destination.trim()) throw new Error('Укажите адрес в разделе «Дополнительно» или отключите «Другой адрес назначения».');
-      if (directProxy && !receiver) throw new Error('Выберите принимающее приложение.');
+      if (proxy && override && !destination.trim()) throw new Error('Укажите адрес в разделе «Дополнительно» или отключите «Другой адрес назначения».');
+      if (proxy && !receiver) throw new Error('Выберите принимающее приложение.');
       if (conditional && !rows.length) throw new Error('Добавьте условие');
       const edited = parseGraph({ ...without, edges: [...without.edges, next] });
       update({ ...edited, domains: parseDomains(domainList(edited)) });
@@ -128,8 +127,14 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
         </select> : <input required maxLength={80} value={outbound} onChange={e => selectExit(e.target.value)} />}
         {exits && !exits.tags.length && <small className="fb-warn">В привязанных профилях нет доступного общего выхода.</small>}
       </label>}
+      {proxy && routes.length > 0 && <label>Маршрут HAProxy
+        <select value={graph.edges.indexOf(edge)} onChange={e => switchEdge(graph.edges[Number(e.target.value)] || { ...link(from, to), port: edge.port })}>
+          {routes.map(r => <option key={r.sni} value={graph.edges.indexOf(r)}>{r.sni} → :{r.port}</option>)}
+          <option value="-1">＋ Новый маршрут</option>
+        </select>
+      </label>}
       {proxy && <label>SNI клиента<input value={sni} onChange={e => setSni(e.target.value)} placeholder="vpn.example.org" required /></label>}
-      {directProxy && <>
+      {proxy && <>
         {!inputs.length ? <small className="bad">На сервере нужен вход Remnawave Node с портом, который не занят другим приложением.</small>
           : (inputs.length > 1 || !receiver) && <label>Принимающее приложение
             <select required value={selected} onChange={e => selectInput(e.target.value)}>
@@ -146,7 +151,7 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
           </div>
         </details>
       </>}
-      {needsPort && !directProxy ? <label>Порт подключения · {end.domain || end.name}<input type="number" required min="1" max="65535"
+      {needsPort && !proxy ? <label>Порт подключения · {end.name}<input type="number" required min="1" max="65535"
         value={port || ''} onChange={e => setPort(Number(e.target.value))} /></label> : client && !end?.parent && end && <>
         {end.kind === 'server' && <div className="studio-summary">
         Порты приложений
@@ -180,7 +185,7 @@ export function EdgeDialog({ graph, edge, close, update, servers, demo }) {
       {visual && <small>Только на схеме · конфигурация не изменится</small>}
       <div className="row actions">
         {edit && <button type="button" className="danger" onClick={() => update(without)}>Удалить связь</button>}
-        <button type="button" onClick={close}>Отмена</button><button className="primary" disabled={directProxy && !receiver}>{edit ? 'Готово' : 'Создать связь'}</button>
+        <button type="button" onClick={close}>Отмена</button><button className="primary" disabled={proxy && !receiver}>{edit ? 'Готово' : 'Создать связь'}</button>
       </div>
     </Form>
     <RemoteEditor modal={remote} close={() => open(null)} saved={value => { accept(value); open(null); }} />

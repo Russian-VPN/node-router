@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
-import { paletteKinds, withCurrentNames, arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
+import { paletteKinds, arrange, link, mergeProfile, removeBlock, sampleGraph, sampleServers } from '../web/flow-data.js';
 
 const directory = mkdtempSync(join(tmpdir(), 'nr-flow-'));
 process.env.DATA_DIR = directory;
@@ -13,7 +13,7 @@ const { config, nodes, closeStore } = await import('../src/store.js');
 const { compileFlow, flowRoutes } = await import('../src/flow.js');
 const { routes, saveRoutes } = await import('../src/cdn.js');
 beforeEach(() => {
-  config.delete('flow-studio');
+  config.set('flow-studio', { revision: 0, graph: emptyGraph() });
   config.delete('cdn-routes');
   nodes.delete('proxy');
 });
@@ -31,7 +31,6 @@ function fixture(servers = sampleServers) {
     get: () => run('GET/flow'),
     servers: () => run('GET/flow/servers'),
     put: (graph, revision = 0) => run('PUT/flow', { graph, revision }),
-    history: revision => run('GET/flow/history/:revision', {}, { revision: String(revision) }),
     preview: (revision = 1) => run('POST/flow/preview', { revision }),
     apply: (fingerprint, revision = 1, confirm = true) => run('POST/flow/apply-cdn', { revision, fingerprint, confirm }),
   };
@@ -46,24 +45,6 @@ function viaProxy() {
   return graph;
 }
 
-test('opening a saved DNS path leaves storage intact and the next edit preserves the original revision', async () => {
-  const api = fixture();
-  const original = viaProxy();
-  original.nodes.push({ ...newBlock('dns', 'public', 40, 50), domain: 'edge.example.org', ip: '192.0.2.4', name: 'edge.example.org' });
-  original.edges = original.edges.filter(e => e.target !== 'edge');
-  original.edges.push({ ...link('gateway', 'public'), port: 8443 }, link('public', 'edge'));
-  config.set('flow-studio', { graph: original, revision: 42, history: [] });
-  const { graph, revision } = await api.get();
-  assert.equal(revision, 42);
-  assert.deepEqual(config.get('flow-studio').graph, original);
-  assert.ok(!graph.nodes.some(n => n.kind === 'dns'));
-  assert.deepEqual(graph.domains, [{ domain: 'edge.example.org', ip: '192.0.2.4' }]);
-  assert.deepEqual(graph.edges.find(e => e.target === 'edge').endpoints, [{ host: 'edge.example.org', port: 8443 }]);
-  await api.put(graph, revision);
-  assert.deepEqual(await api.history(42), original);
-  assert.deepEqual((await api.get()).graph, parseGraph(graph));
-});
-
 test('VPS names follow inventory without edits to the saved draft or service labels', async () => {
   const server = { id: 'vps', name: 'Berlin', host: '192.0.2.6', credential: 'secret' };
   const servers = [server];
@@ -72,7 +53,7 @@ test('VPS names follow inventory without edits to the saved draft or service lab
   graph.nodes.push({ ...newBlock('server', 'box', 100, 0), serverId: server.id, name: 'Old alias' },
     { ...newBlock('web', 'site', 0, 0), name: 'Landing', parent: 'box' });
   graph.edges.push({ ...link('gateway', 'box'), endpoints: [{ host: 'edge.example.org', port: 443 }] });
-  config.set('flow-studio', { graph, revision: 7, history: [] });
+  config.set('flow-studio', { graph, revision: 7 });
   const box = g => g.nodes.find(n => n.id === 'box');
   const first = await api.get();
   assert.equal(box(first.graph).name, 'Berlin');
@@ -121,7 +102,7 @@ test('the example is a complete, editable plan with no live writes', () => {
   ]);
   assert.equal(preview.profiles[2].routing.rules[0].outboundTag, 'direct');
   assert.equal(routes().revision, 0);
-  assert.equal(config.get('flow-studio'), null);
+  assert.equal(config.get('flow-studio').revision, 0);
   const cut = removeBlock(graph, 'transit');
   assert.equal(cut.edges.length, 4);
   assert.equal(planRouting(cut, sampleServers).issues.filter(i => /основного/.test(i.message)).length, 2);
@@ -185,7 +166,7 @@ test('invalid graphs and empty conditions cannot become unrestricted routes', ()
   assert.throws(() => parseGraph(graph), /цикл/);
 });
 
-test('draft revisions are bounded, omit credentials and reject stale edits or previews', async () => {
+test('draft revisions omit credentials and reject stale edits or previews', async () => {
   const servers = [{ ...sampleServers[0], secret: 'server-secret', facts: { user: 'private' } }];
   const api = fixture(servers);
   const draft = await api.get();
@@ -200,12 +181,8 @@ test('draft revisions are bounded, omit credentials and reject stale edits or pr
   await assert.rejects(api.preview(0), { status: 409 });
   await assert.rejects(api.put({}, 1), { status: 400 });
   assert.ok((await api.preview()).issues.some(i => /удалён/.test(i.message)));
-  for (let i = 1; i <= 11; i++) await api.put(emptyGraph(), i);
-  const result = await api.get();
-  assert.equal(result.revision, 12);
-  assert.equal(result.history.length, 10);
-  assert.deepEqual(await api.history(2), emptyGraph());
-  await assert.rejects(api.history(1), { status: 404 });
+  await api.put(emptyGraph(), 1);
+  assert.deepEqual(config.get('flow-studio'), { graph: emptyGraph(), revision: 2 });
 });
 
 test('HAProxy requires a confirmed, fresh preview and preserves unrelated routes', async () => {
@@ -257,11 +234,9 @@ test('local profile export preserves existing routing and fails closed on missin
   assert.throws(() => mergeProfile(result, routing), /уже есть/);
 });
 
-test('one HAProxy displays its address and plans every SNI, including legacy drafts', () => {
+test('one HAProxy displays its address and plans every SNI', () => {
   const graph = viaProxy();
   const proxy = graph.nodes.find(n => n.kind === 'haproxy');
-  delete proxy.address;
-  assert.equal(parseGraph(graph).nodes.find(n => n.id === proxy.id).address, '');
   proxy.address = '192.0.2.200';
   graph.edges.find(e => e.target === 'entry-b').source = proxy.id;
   graph.nodes.find(n => n.id === 'entry-b').sni = 'second.example.com';
@@ -299,26 +274,16 @@ test('manual backends produce real previews without granting publication', async
 test('a manual node can use its own case-sensitive direct tag', () => {
   const graph = sampleGraph();
   const transit = graph.nodes.find(n => n.id === 'transit');
-  Object.assign(transit, { servers: [], backend: '192.0.2.12', directTag: 'DIRECT' });
+  Object.assign(transit, { servers: [], backend: '192.0.2.12' });
+  graph.edges.find(e => e.target === 'internet').outboundTag = 'DIRECT';
   const plan = planRouting(parseGraph(graph), sampleServers);
   assert.deepEqual(plan.issues, []);
   assert.equal(plan.profiles.find(p => p.id === transit.id).routing.rules.at(-1).outboundTag, 'DIRECT');
 });
 
-test('existing server bindings survive a draft save without copying SSH credentials', async () => {
+test('client connects through a subscription address to HAProxy without copying credentials', async () => {
   const servers = sampleServers.map(s => ({ ...s, credential: 'never-copy' }));
   const api = fixture(servers);
-  const graph = viaProxy();
-  await api.put(graph);
-  const saved = await api.get();
-  assert.deepEqual(saved.graph, graph);
-  const plan = await api.preview();
-  assert.equal(plan.changes[0].next.target, servers[0].host);
-  assert.doesNotMatch(JSON.stringify([saved, plan]), /never-copy/);
-});
-
-test('client connects through a subscription address to HAProxy with separate SNI', async () => {
-  const api = fixture();
   const graph = viaProxy();
   const endpoints = [{ host: 'public.example.org', port: 443 }, { host: '192.0.2.1', port: 8443 }];
   graph.edges.find(e => e.target === 'edge').endpoints = endpoints;
@@ -327,13 +292,10 @@ test('client connects through a subscription address to HAProxy with separate SN
   assert.deepEqual(plan.issues, []);
   assert.equal(plan.endpoints[0].host, 'public.example.org');
   assert.equal(plan.changes[0].next.sni, 'vpn.example.com');
-  const saved = (await api.get()).graph;
-  assert.deepEqual(saved.edges.find(e => e.target === 'edge').endpoints, endpoints);
-  const client = saved.nodes.find(n => n.kind === 'gateway');
-  client.name = 'Balanced Gateway';
-  assert.equal(withCurrentNames(saved).nodes.find(n => n.kind === 'gateway').name, 'Клиент');
-  client.name = 'Телефон';
-  assert.equal(withCurrentNames(saved).nodes.find(n => n.kind === 'gateway').name, 'Телефон');
+  const saved = await api.get();
+  assert.deepEqual(saved.graph, graph);
+  assert.equal(plan.changes[0].next.target, servers[0].host);
+  assert.doesNotMatch(JSON.stringify([saved, plan]), /never-copy/);
 });
 
 test('only client links accept valid subscription addresses', () => {
@@ -348,49 +310,9 @@ test('only client links accept valid subscription addresses', () => {
   assert.throws(() => parseGraph(graph), /клиента/);
 });
 
-test('retired address blocks cannot prevent creating a new client link', async () => {
-  const api = fixture();
-  const graph = viaProxy();
-  graph.edges = graph.edges.filter(e => e.target !== 'edge');
-  const clean = structuredClone(graph);
-  for (const id of ['old1', 'old2', 'old3']) {
-    graph.nodes.push({ kind: 'ingress', id, name: id, host: id + '.example.org', port: 443, x: 0, y: 0 });
-    graph.edges.push(link('gateway', id), link(id, 'edge'));
-  }
-  config.set('flow-studio', { graph, revision: 57, history: [] });
-  const draft = await api.get();
-  assert.deepEqual(draft.graph, clean);
-  assert.deepEqual((await api.preview(57)).endpoints, []);
-  draft.graph.edges.push({ ...link('gateway', 'edge'), endpoints: [{ host: 'new.example.org', port: 443 }] });
-  await api.put(parseGraph(draft.graph), 57);
-  assert.deepEqual((await api.get()).graph, draft.graph);
-  assert.equal((await api.preview(58)).endpoints[0].host, 'new.example.org');
-  assert.deepEqual(await api.history(57), graph);
-});
-
-test('Internet is a fixed endpoint and old exit tags move to individual routes without changing the saved revision', async () => {
-  const api = fixture();
-  const original = emptyGraph();
-  Object.assign(original.nodes[1], { name:'Old exit', tag:'DIRECT' });
-  for (const [i, id] of ['a','b'].entries()) {
-    original.nodes.push({ ...newBlock('remna',id,10,20), servers:[sampleServers[i].id], ...(i && {directTag:'direct'}) });
-    original.edges.push(link('gateway', id), link(id,'internet'));
-  }
-  config.set('flow-studio', { graph:original,revision:12,history:[] });
-  const {graph} = await api.get();
-  assert.deepEqual(graph.nodes[1],emptyGraph().nodes[1]);
-  assert.ok(!graph.nodes.some(n => n.directTag));
-  const routes = graph.edges.filter(e => e.target === 'internet');
-  assert.deepEqual(routes.map(e => e.outboundTag),['DIRECT','direct']);
-  const tags = plan => plan.profiles.map(p => p.routing.rules[0].outboundTag);
-  assert.deepEqual(tags(await api.preview(12)),['DIRECT','direct']);
-  assert.deepEqual(config.get('flow-studio').graph,original);
-  routes[0].outboundTag = 'custom-out';
-  await api.put(graph,12);
-  assert.deepEqual(tags(await api.preview(13)),['custom-out','direct']);
-  assert.deepEqual((await api.get()).graph,parseGraph(graph));
-  assert.deepEqual(await api.history(12),original);
-  routes[0].outboundTag = 'bad tag';
-  assert.throws(() => parseGraph(graph),/тег выхода/);
-  assert.throws(() => parseGraph({ ...graph,edges:[{ ...link('gateway','a'),outboundTag:'bad' }] }),/Тег выхода/);
+test('outbound tags are only valid on internet routes', () => {
+  const graph = sampleGraph();
+  graph.edges.find(e => e.target === 'internet').outboundTag = 'bad tag';
+  assert.throws(() => parseGraph(graph), /тег выхода/);
+  assert.throws(() => parseGraph({ ...graph, edges: [{ ...link('gateway','entry-a'), outboundTag:'bad' }] }), /Тег выхода/);
 });

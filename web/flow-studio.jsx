@@ -1,10 +1,9 @@
 import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
 import { configReader, expandedProxies } from './flow-haproxy.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
-import { visibleConnections, groupAssigned, inside, setCollapsed, serverSize, serviceExtent, positionServices, serviceBlock, arrangeServers } from './flow-servers.js';
+import { visibleConnections, groupAssigned, inside, setCollapsed, serverSize, serviceExtent, serviceBlock, arrangeServers } from './flow-servers.js';
 import { members, services, localLink, visualLink, decorative, withServerNames } from '../shared/flow-servers.js';
-import { DnsDialog, checkDns } from './flow-dns.jsx';
-import { dnsStatus } from '../shared/flow-dns.js';
+import { checkDns } from './flow-dns.jsx';
 import { blockHelp, usePaletteHelp } from './flow-help.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Background, BaseEdge, Controls, getSmoothStepPath, Handle, MarkerType, MiniMap, Position, ReactFlow, useNodesState } from '@xyflow/react';
@@ -12,16 +11,16 @@ import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, enc, useDialogs } from './ui.jsx';
-import { paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
+import { paletteKinds, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
 import { FlowPanelProvider, RemoteStatus } from './remnawave.jsx';
 
 const colors = {
-  server: '#91c7ff', web: '#66d6ac', panel: '#cfabff', dns: '#62e1d2', gateway: '#ffb778', internet: '#54d5e3', remna: '#78e5b2',
-  haproxy: '#799dff', external: '#ff899b', warp: '#c49aff', proxy: '#eb88ca', cdn: '#ffb65e',
-  block: '#f28887', openflux: '#61dbcc',
+  server: '#91c7ff', web: '#66d6ac', panel: '#cfabff', gateway: '#ffb778', internet: '#54d5e3', remna: '#78e5b2',
+  haproxy: '#799dff', cdn: '#ffb65e',
+  block: '#f28887',
 };
 const fit = { padding: 0.06, maxZoom: 1.2 };
 const mime = 'application/node-router-block';
@@ -32,15 +31,14 @@ function StudioNode({ data }) {
     <Handle type="target" position={Position.Left} />
     <div className="studio-internet"><i><Icon name="internet" /></i><strong>{kinds.internet}</strong></div>
   </div>;
-  const status = node.kind === 'dns' && dnsStatus(node.ip, data.records);
   return <div className="studio-node" style={{ '--tint': colors[node.kind] }}>
     {node.kind !== 'gateway' && <Handle type="target" position={Position.Left} />}
     {node.parent && <span className={'service-port' + (data.conflict ? ' bad' : '')}>:{node.port}</span>}
     <button type="button" className={node.parent ? "service-edit" : undefined} onClick={edit}>
-      <i><Icon name={node.kind} /></i><span><strong>{status && <b className={'dns-dot ' + status[0]} aria-label={status[1]}>● </b>}{node.name}</strong><small>{note}</small>
+      <i><Icon name={node.kind} /></i><span><strong>{node.name}</strong><small>{note}</small>
         {data.address && <RemoteStatus address={data.address} tag={node.inbound} remnaId={node.remnaId} />}</span>
     </button>
-    {!['internet','block'].includes(node.kind) && <Handle type="source" position={Position.Right} />}
+    {node.kind !== 'block' && <Handle type="source" position={Position.Right} />}
   </div>;
 }
 const nodeTypes = { studio: StudioNode, server: ServerNode };
@@ -86,7 +84,6 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
             } } };
       }
       let note = node.tag || 'Общие маршруты', address;
-      if (node.kind === 'dns') note = 'DNS · ' + (node.ip || dns[node.domain]?.a[0] || dns[node.domain]?.aaaa[0] || 'Без ожидаемого IP');
       if (node.kind === 'gateway') note = 'Начало подключения';
       if (node.kind === 'haproxy') note = (node.address || 'HAProxy') + ' · ' + graph.edges.filter(e => e.source === node.id && !visualLink(node, get(e.target))).length + ' SNI';
       if (node.host) note = node.host + ':' + node.port;
@@ -104,9 +101,9 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
         ...(parent && { parentId: parent.id, zIndex: raised === parent.id ? 1102 : 1, draggable: true, extent: serviceExtent(parent, siblings),
           hidden: parent.collapsed, selectable: false }),
         data: { node, note, address, conflict: siblings?.some(n => n.id !== node.id && n.port === node.port),
-          records: dns[node.domain], edit: () => open({ block: node }) } };
+          edit: () => open({ block: node }) } };
     }));
-  }, [graph, servers, dns, raised, connections]);
+  }, [graph, servers, raised, connections]);
   useEffect(() => {
     const timer = setTimeout(() => instance.current?.fitView(fit), 65);
     return () => clearTimeout(timer);
@@ -119,7 +116,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     if (next.some((n, i) => n.x !== graph.nodes[i].x || n.y !== graph.nodes[i].y)) update({ ...graph, nodes: next });
   }
   const checks = domainChecks(graph, servers, dns);
-  const edges = connections.map(({ edge, source, target, endpoints, unresolved }) => {
+  const edges = connections.map(({ edge, source, target, endpoints, unresolved, routeCount }) => {
     const from = get(edge.source), to = get(edge.target);
     const visual = visualLink(from, to);
     const local = localLink(from, to);
@@ -127,11 +124,11 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     const tag = to.kind === 'internet' && router(from.kind) ? edge.outboundTag || 'direct' : '';
     const color = { bad: '#ff8494', 'fb-warn': '#ffcb78', good: '#8de4bd' }[label.status];
     return {
-      id: edge.source + ':' + edge.target + ':' + target, ...edge, source, target, data: { original: edge }, animated: !visual,
+      id: edge.source + ':' + edge.target + ':' + target + ':' + (edge.sni || ''), ...edge, source, target, data: { original: edge }, animated: !visual,
       zIndex: from.parent || get(target).parent ? 0 : 1, interactionWidth: local ? 16 : 26,
       ...(local && { type: 'service', selectable: false, markerEnd: { type: MarkerType.ArrowClosed, color: '#85d9de' } }),
-      style: { strokeDasharray: visual ? '4 6' : undefined, stroke: color || (local ? '#85d9de' : edge.priority ? colors.warp : '#8faac9'), strokeWidth: 2 },
-      label: local ? '' : visual ? 'Только на схеме' : label.text || [tag, edge.priority ? '#' + edge.priority : ''].filter(Boolean).join(' · '),
+      style: { strokeDasharray: visual ? '4 6' : undefined, stroke: color || (local ? '#85d9de' : edge.priority ? '#c49aff' : '#8faac9'), strokeWidth: 2 },
+      label: routeCount > 1 ? routeCount + ' SNI' : local ? '' : visual ? 'Только на схеме' : label.text || [tag, edge.priority ? '#' + edge.priority : ''].filter(Boolean).join(' · '),
       labelStyle: { fill: color || '#dcc6ff', fontSize: 12 },
       labelBgStyle: { fill: color ? '#142535' : '#35274c' }, labelBgBorderRadius: 5,
     };
@@ -150,7 +147,6 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
       const suffix = '-' + (same.length + 1);
       block.name += ' ' + (same.length + 1);
       if (block.tag) block.tag += suffix;
-      if (block.inbound) block.inbound += suffix;
     }
     open({ block });
   }
@@ -170,16 +166,17 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     const external = service?.parent && get(source)?.parent !== service.parent;
     if (external) target = service.parent;
     const existing = graph.edges.find(e => e.source === source && e.target === target);
-    if (existing) return open({ edge: existing });
-    if (!canConnect(get(source), get(target)))
+    const from = get(source), to = get(target);
+    const proxy = from?.kind === 'haproxy' && to?.kind === 'server';
+    if (existing && !proxy) return open({ edge: existing });
+    if (!canConnect(from, to))
       return notify('Эти блоки нельзя соединить в таком направлении.');
     const edge = link(source, target);
-    const from = get(source), to = get(target);
     if (external) {
       if (from.kind === 'gateway') edge.endpoints = [{ host: targetHost(graph, servers, target), port: service.port }];
-      else if (from.kind === 'haproxy' || router(from.kind)) edge.port = service.port;
+      else edge.port = service.port;
     }
-    if (source === 'gateway' || (from.kind === 'haproxy' && ['server','dns'].includes(to.kind))) return open({ edge });
+    if (from.kind === 'gateway' || (front(from.kind) && to.kind === 'server')) return open({ edge });
     if (!localLink(from, to) && router(from.kind)) {
       if (graph.edges.some(e => e.source === source && !e.priority && !visualLink(get(source),get(e.target)))) edge.priority = 100;
       open({ edge });
@@ -240,10 +237,12 @@ function Editor({ initial, onPending }) {
   const [error, fail] = useState('');
   const [busy, saving] = useState(false);
   const lock = useRef(false);
+  const preview = useRef(null);
   const [raised, raise] = useState(null);
   const [inventory, setInventory] = useState(initial.servers);
   const servers = example ? sampleServers : inventory;
   const graph = useMemo(() => withServerNames(example || draft, servers), [example, draft, servers]);
+  useEffect(() => { preview.current = null; }, [graph, modal, saved.revision]);
   useEffect(() => {
     let active = true, pending = false;
     async function refresh() {
@@ -356,13 +355,16 @@ function Editor({ initial, onPending }) {
           <button disabled={!dirty || busy} onClick={save}><Icon name="save" />Сохранить</button>
         </>}
         <Action className="primary" disabled={!example && (busy || dirty)} onClick={async () => {
-          const plan = example ? planRouting(graph, servers) : await api('/flow/preview', 'POST', { revision: saved.revision });
+          const request = { revision: saved.revision };
+          preview.current = request;
+          const plan = example ? planRouting(graph, servers) : await api('/flow/preview', 'POST', request);
           if (!example) {
-            const results = await checkDns(graph);
+            const results = await checkDns(graph, true);
+            if (preview.current !== request) return;
             setDns(results);
             plan.dns = domainChecks(graph, servers, results).filter(row => row.edges.length);
           }
-          open({ plan });
+          open({ plan, revision: request.revision });
         }}><Icon name="check" />Проверить</Action>
       </div>
     </div>
@@ -386,19 +388,17 @@ function Editor({ initial, onPending }) {
     {modal?.block && (modal.block.kind === 'server' || decorative(modal.block) || (modal.block.kind === 'haproxy' && modal.block.parent))
       ? <ServerDialog configs={configs} demo={!!example} block={modal.block} graph={graph} servers={servers} close={close}
         update={next => update(next, next.nodes.length !== graph.nodes.length)} />
-      : modal?.block?.kind === 'dns' ? <DnsDialog graph={graph} block={modal.block} demo={!!example} close={close}
-      remember={data => setDns(prev => ({ ...prev, [data.domain]: data }))}
-      update={next => update(next, next.nodes.length !== graph.nodes.length)} /> : modal?.block && modal.block.kind !== 'internet' && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
+      : modal?.block && modal.block.kind !== 'internet' && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}
       update={next => update(next, next.nodes.length !== graph.nodes.length)} />}
-    {modal?.edge && <EdgeDialog graph={graph} servers={servers} demo={!!example} edge={modal.edge} close={close} update={update} />}
-    {modal?.plan && <PlanDialog plan={modal.plan} revision={saved.revision} close={close} edit={edit} demo={!!example} />}
+    {modal?.edge && <EdgeDialog key={graph.edges.indexOf(modal.edge)} switchEdge={edge => open({ edge })} graph={graph} servers={servers} demo={!!example} edge={modal.edge} close={close} update={update} />}
+    {modal?.plan && <PlanDialog plan={modal.plan} revision={modal.revision} close={close} edit={edit} demo={!!example} />}
   </section></FlowPanelProvider>;
 }
 
 export function FlowStudio({ onPending }) {
   const [initial, load] = useState(null);
   const [error, fail] = useState('');
-  const reload = () => api('/flow').then(data => load({ ...data, graph: positionServices(withCurrentNames(data.graph)) })).catch(e => fail(e.message));
+  const reload = () => api('/flow').then(load).catch(e => fail(e.message));
   useEffect(() => { void reload(); }, []);
   if (!initial) return error ? <p role="alert">{error} <button onClick={reload}>Повторить</button></p> : <p>Загрузка схемы…</p>;
   return <Editor initial={initial} onPending={onPending} />;

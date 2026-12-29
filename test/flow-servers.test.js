@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
 import { link, proxyInputs, replaceBlock, removalMessage, removeBlock } from '../web/flow-data.js';
 import { visibleConnections, arrangeServers, groupAssigned, inside, setCollapsed, removeServer, positionServices, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
-import { blockTabs } from '../web/flow-block.js';
 
 const servers = [{ id: 'a', host: '192.0.2.10' }, { id: 'b', host: '192.0.2.20' }];
 function example() {
@@ -14,17 +13,15 @@ function example() {
   add('web', 'web', { parent:'one' });
   add('panel', 'panel', { parent:'one' });
   add('haproxy', 'ha', { parent:'one', port:443 });
-  add('dns', 'dns', { domain:'node.example.org' });
   add('remna', 'xray', { parent:'two', port:9000, servers:['a'] });
-  graph.edges.push(link('gateway','one'), { ...link('ha','dns'), sni:'vpn.example.org', port:9000 },
-    link('dns','two'), link('xray','internet'));
+  graph.edges.push(link('gateway','one'), { ...link('ha','two'), domain:'node.example.org', sni:'vpn.example.org', port:9000 },
+    link('xray','internet'));
   return parseGraph(graph);
 }
 
 test('VPS owns Xray binding and domain routing preserves independent SNI', () => {
   const graph = example();
   assert.deepEqual(graph.nodes.find(n => n.id === 'xray').servers, ['b']);
-  assert.deepEqual(blockTabs('remna'), ['general', 'config', 'hosts']);
   const plan = planRouting(graph, servers);
   assert.deepEqual(plan.issues, []);
   assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:'node.example.org', port:9000 }]);
@@ -68,7 +65,7 @@ test('layout, expansion and deletion preserve independent nodes and remove dangl
   const removed = removeServer(graph,'two');
   assert.ok(!removed.nodes.some(n => n.id === 'xray'));
   assert.ok(!removed.edges.some(e => e.source === 'xray' || e.target === 'two'));
-  assert.ok(planRouting(removed, servers).issues.some(i => /назначения/.test(i.message)));
+  assert.ok(planRouting(removed, servers).issues.some(i => /основного/.test(i.message)));
 });
 
 test('grouping only uses uniquely assigned servers and leaves the original draft untouched', () => {
@@ -87,15 +84,12 @@ test('grouping only uses uniquely assigned servers and leaves the original draft
 
 test('DNS changes never rewrite the SNI or authorize a missing or local destination', () => {
   const graph = example();
-  const dns = graph.nodes.find(n => n.id === 'dns');
+  const dns = graph.edges.find(e => e.source === 'ha');
   dns.domain = 'other.example.org';
   const plan = planRouting(parseGraph(graph), servers);
   assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:dns.domain, port:9000 }]);
-  graph.edges.find(e => e.source === 'dns').target = 'one';
-  graph.nodes.push({ ...newBlock('remna','local',0,0), parent:'one', port:9000 });
-  const loop = planRouting(parseGraph(graph), servers);
-  assert.deepEqual(loop.additions, []);
-  assert.ok(loop.issues.some(i => i.id === 'ha'));
+  dns.target = 'one';
+  assert.throws(() => parseGraph(graph), /направлении/);
 });
 
 test('internal connections cannot carry conditional rules or bypass ownership checks', () => {
@@ -132,27 +126,13 @@ test('one Remnawave Node accepts HAProxy, client and inter-server traffic on the
   assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:'node.example.org', port:9000 }]);
 });
 
-test('old node roles load as Remnawave Node without changing customized tags or names', () => {
-  const graph = emptyGraph();
-  const a = { ...newBlock('remna', 'a', 0, 0), kind:'entry', name:'Входная нода', inbound:'client-in' };
-  delete a.tag;
-  const b = { ...newBlock('remna', 'b', 0, 0), kind:'transit', name:'Berlin', tag:'to-de' };
-  graph.nodes.push(a,b);
-  graph.edges.push(link('gateway','a'), link('a','b'), link('b','internet'));
-  const nodes = parseGraph(graph).nodes.slice(2);
-  assert.deepEqual(nodes.map(n => n.kind), ['remna','remna']);
-  assert.deepEqual(nodes.map(n => n.name), ['Remnawave Node','Berlin']);
-  assert.equal(nodes[0].inbound, 'client-in');
-  assert.equal(nodes[1].tag, 'to-de');
-});
-
 test('removing a service preserves its VPS, siblings and server-level routes', () => {
   const graph = example();
   graph.edges.push(link('web','ha'));
   const ha = graph.nodes.find(n => n.id === 'ha');
   const message = removalMessage(graph, ha);
   assert.ok(message.includes('Веб-сервер → HAProxy'));
-  assert.ok(message.includes('HAProxy → node.example.org'));
+  assert.ok(message.includes('HAProxy → Сервер'));
   const next = parseGraph(removeBlock(graph, ha.id));
   assert.deepEqual(next.nodes, graph.nodes.filter(n => n.id !== ha.id));
   assert.deepEqual(next.edges, graph.edges.filter(e => e.source !== ha.id && e.target !== ha.id));
@@ -253,9 +233,7 @@ test('conflicting or absent listeners keep one unresolved line at the server bou
 test('HAProxy follows the selected node port without changing SNI, overrides or client ports', () => {
   const graph = example();
   const node = graph.nodes.find(n => n.id === 'xray');
-  graph.edges = graph.edges.filter(e => e.source !== 'dns' && e.target !== 'dns');
-  graph.edges.push({ ...link('ha', 'two'), sni: 'vpn.example.org', port: 9000 },
-    { ...link('gateway', 'two'), endpoints: [{ host: 'client.example.org', port: 9000 }] });
+  graph.edges.push({ ...link('gateway', 'two'), endpoints: [{ host: 'client.example.org', port: 9000 }] });
   assert.deepEqual(proxyInputs(graph, 'two'), [node]);
   for (const domain of [undefined, 'backend.example.org']) {
     graph.edges.find(e => e.source === 'ha').domain = domain;
@@ -269,11 +247,47 @@ test('HAProxy only offers unique Remnawave listeners on the selected server', ()
   const graph = example();
   const node = graph.nodes.find(n => n.id === 'xray');
   graph.nodes.push({ ...node, id: 'second', inbound: 'second', port: 8443 });
-  graph.edges = graph.edges.filter(e => e.source !== 'dns' && e.target !== 'dns');
-  graph.edges.push({ ...link('ha', 'two'), sni: 'vpn.example.org', port: 9000 });
   assert.deepEqual(proxyInputs(graph, 'two').map(n => n.port), [9000, 8443]);
   assert.throws(() => replaceBlock(graph, { ...node, port: 8443 }), /Порт занят/);
   graph.nodes.push({ ...newBlock('web', 'extra', 0, 0), parent: 'two', port: 9000 });
   assert.deepEqual(proxyInputs(graph, 'two').map(n => n.port), [8443]);
   assert.deepEqual(proxyInputs(graph, 'one'), []);
+});
+
+test('an Xray rule targeting a web listener blocks publication instead of passing silently', () => {
+  const graph = example();
+  graph.nodes.push({ ...newBlock('web','nginx',0,0), parent:'two' },
+    { ...newBlock('remna','source',0,0), parent:'one', port:9443 });
+  graph.edges.push(link('source','internet'), { ...link('source','two'), port:80,
+    priority:100, conditions:[{ type:'domain', values:['example.org'] }] });
+  const plan = planRouting(parseGraph(graph), servers);
+  assert.ok(plan.issues.some(i => i.id === 'source' && /Remnawave Node/.test(i.message)));
+});
+
+test('CDN selects a single server listener by port in the editor and plan', () => {
+  const graph = example();
+  graph.nodes.push({ ...newBlock('cdn','edge',0,0), host:'cdn.example.org' },
+    { ...newBlock('remna','unused',0,0), parent:'two', port:8443 });
+  graph.edges = [link('gateway','edge'), { ...link('edge','two'), port:9000 }, link('xray','internet')];
+  const saved = parseGraph(graph);
+  assert.deepEqual(visibleConnections(saved).filter(c => c.source === 'edge').map(c => c.target), ['xray']);
+  assert.deepEqual(planRouting(saved, servers).issues, []);
+  delete graph.edges[1].port;
+  assert.throws(() => parseGraph(graph), /порт/);
+});
+
+test('multiple HAProxy routes share a VPS but keep unique SNI and individual ports', () => {
+  const graph = example();
+  graph.nodes.push({ ...newBlock('remna','second',0,0), parent:'two', port:8443, inbound:'second' });
+  const route = { ...link('ha','two'), sni:'second.example.org', port:8443 };
+  graph.edges.push(route, link('second','internet'));
+  const saved = parseGraph(graph);
+  const plan = planRouting(saved, servers);
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual(plan.additions.map(r => [r.sni, r.port]), [['vpn.example.org',9000], ['second.example.org',8443]]);
+  const lines = g => visibleConnections(g).filter(c => c.edge.source === 'ha');
+  assert.deepEqual(lines(saved).map(c => c.target), ['xray','second']);
+  assert.equal(lines(setCollapsed(saved, 'two', true))[0].routeCount, 2);
+  route.sni = 'VPN.EXAMPLE.ORG';
+  assert.throws(() => parseGraph(graph), /SNI/);
 });

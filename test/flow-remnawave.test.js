@@ -61,17 +61,20 @@ test('HAProxy settings filter the shared profile by SNI and inbound, exits use u
   assert.deepEqual(sourceProfiles(panel, graph, proxy, servers), []);
 });
 
-test('an explicit upstream endpoint distinguishes hosts sharing the same SNI', () => {
-  const other = { ...host, uuid: 'different', address: 'cdn.example.org' };
-  const hosts = [host, other];
-  const graph = emptyGraph();
-  graph.nodes.push(entry);
-  assert.equal(selectedHost(hosts, entry, graph), null);
-  const address = { host: other.address, port: other.port };
-  graph.edges.push({ ...link('gateway', entry.id), endpoints: [address] });
-  assert.equal(selectedHost(hosts, entry, graph), other);
-  address.port++;
-  assert.equal(selectedHost(hosts, entry, graph), null);
+test('only a unique address and port select a subscription host', () => {
+  const endpoint = { host: host.address, port: host.port };
+  assert.equal(selectedHost([host], endpoint), host);
+  assert.equal(selectedHost(panel.hosts, endpoint), null);
+  assert.equal(selectedHost([host], { ...endpoint, port: 8443 }), null);
+});
+
+test('HAProxy resolves the SNI on the link and the listener inside the VPS', () => {
+  const proxy = newBlock('haproxy', 'ha', 0, 0);
+  const graph = { nodes: [proxy, { kind:'server', id:'box' }, { ...entry, parent:'box', sni:'' }],
+    edges: [{ ...link('ha','box'), sni:host.sni, port:entry.port }] };
+  assert.deepEqual(hostsForProxy(panel, graph, proxy, servers), [host]);
+  graph.edges[0].port++;
+  assert.deepEqual(hostsForProxy(panel, graph, proxy, servers), []);
 });
 
 test('previous profile is selected through the destination server and matching port', () => {

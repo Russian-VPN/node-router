@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { lookupDns } from '../src/flow-dns.js';
 import { dnsStatus } from '../shared/flow-dns.js';
 import { newBlock, emptyGraph, parseGraph, planRouting } from '../shared/flow.js';
-import { changeDomain, domainChecks, domainList, edgeLabel, migrateDns } from '../shared/flow-domains.js';
-import { link, paletteKinds, removeBlock, replaceBlock } from '../web/flow-data.js';
+import { changeDomain, domainChecks, edgeLabel } from '../shared/flow-domains.js';
+import { link, removeBlock, replaceBlock } from '../web/flow-data.js';
 
 test('DNS lookup normalizes names, compares both IP families and separates missing records from failures', async () => {
   const dns = { resolve4: async () => ['192.0.2.10'], resolve6: async () => ['2001:db8::1'] };
@@ -22,59 +22,21 @@ test('DNS lookup normalizes names, compares both IP families and separates missi
   await assert.rejects(lookupDns('https://example.org', dns), /домен/);
 });
 
-test('client port and DNS host are independent of HAProxy SNI and backend port', () => {
+const servers = [{ id:'s', host:'192.0.2.18' }];
+function diagram() {
   const graph = emptyGraph();
-  const dns = { ...newBlock('dns', 'name', 100, 0), domain: 'vpn.example.org', ip: '192.0.2.10' };
-  graph.nodes.push(dns, newBlock('haproxy', 'proxy', 200, 0),
-    { ...newBlock('remna', 'node', 300, 0), backend: '192.0.2.20', sni: 'tls.example.org', port: 9000 });
-  graph.edges.push({ ...link('gateway', 'name'), port: 8443 }, link('name','proxy'), link('proxy','node'), link('node','internet'));
-  const saved = parseGraph(graph);
-  assert.deepEqual(parseGraph(saved), saved);
-  const plan = planRouting(saved, []);
-  assert.deepEqual(plan.issues, []);
-  assert.deepEqual(plan.endpoints, [{ name: 'DNS', host: dns.domain, port: 8443 }]);
-  assert.equal(plan.additions[0].sni, 'tls.example.org');
-  assert.equal(plan.additions[0].port, 9000);
-  dns.ip = '300.10.1.2';
-  assert.throws(() => parseGraph(graph), /IPv4/);
-  dns.ip = '';
-  graph.edges[0].port = 0;
-  assert.throws(() => parseGraph(graph), /порт/);
-});
-
-
-function legacy() {
-  const graph = emptyGraph();
-  graph.nodes.push(
-    { ...newBlock('dns','client-name',0,0), domain:'vpn.example.org', ip:'192.0.2.1' },
-    { ...newBlock('dns','second-name',0,0), domain:'other.example.org', ip:'' },
-    { ...newBlock('dns','origin',0,0), domain:'origin.example.org', ip:'' },
-    newBlock('haproxy','proxy',0,0),
+  graph.domains = [{ domain:'vpn.example.org', ip:'192.0.2.1' }];
+  graph.nodes.push(newBlock('haproxy','proxy',0,0),
     { ...newBlock('server','box',0,0), serverId:'s' },
     { ...newBlock('remna','app',0,0), parent:'box', port:9000 });
-  graph.edges.push({ ...link('gateway','client-name'), port:8443 }, link('client-name','proxy'),
-    { ...link('gateway','second-name'), port:443 },link('second-name','proxy'),
-    { ...link('proxy','origin'), sni:'hello.example.org', port:9000 }, link('origin','box'), link('app','internet'));
+  graph.edges.push({ ...link('gateway','proxy'), endpoints:[
+    { host:'vpn.example.org',port:8443 }, { host:'other.example.org',port:443 }] },
+    { ...link('proxy','box'), domain:'origin.example.org', sni:'hello.example.org', port:9000 }, link('app','internet'));
   return parseGraph(graph);
 }
-const servers = [{ id:'s', host:'192.0.2.18' }];
-
-test('migration preserves addresses, SNI and ports and combines client aliases on one line', () => {
-  const original = legacy();
-  const graph = parseGraph(migrateDns(original));
-  assert.ok(!paletteKinds.includes('dns'));
-  assert.equal(graph.nodes.some(n => n.kind === 'dns'),false);
-  assert.deepEqual(graph.edges.find(e => e.source === 'gateway').endpoints, [
-    { host:'vpn.example.org',port:8443 },{ host:'other.example.org',port:443 }]);
-  assert.deepEqual(planRouting(graph,servers).additions,planRouting(original,servers).additions);
-  assert.equal(graph.domains.length,3);
-  assert.equal(domainList(graph)[0].ip,'192.0.2.1');
-  assert.deepEqual(migrateDns(graph),graph);
-  assert.equal(original.nodes.length,8);
-});
 
 test('registry changes all connections, never SNI, and prevents deleting referenced domains', () => {
-  const graph = migrateDns(legacy());
+  const graph = diagram();
   graph.edges.find(e=>e.source==='gateway').endpoints.push({host:'origin.example.org',port:443});
   const updated = parseGraph(changeDomain(graph,'origin.example.org',{domain:'New.Example.org.',ip:'192.0.2.18'}));
   const proxy = updated.edges.find(e=>e.source==='proxy');
@@ -91,7 +53,7 @@ test('registry changes all connections, never SNI, and prevents deleting referen
 });
 
 test('DNS health uses the target IP and reports failures on links with multiple addresses', () => {
-  const graph = migrateDns(legacy());
+  const graph = diagram();
   const client = graph.edges.find(e=>e.source==='gateway');
   const proxy = graph.edges.find(e=>e.source==='proxy');
   const checks = domainChecks(graph,servers,{
@@ -109,7 +71,7 @@ test('DNS health uses the target IP and reports failures on links with multiple 
 });
 
 test('a missing listener does not drop subscription addresses or duplicate them for other ports', () => {
-  const graph = migrateDns(legacy());
+  const graph = diagram();
   graph.edges = [{...link('gateway','box'), endpoints:[{host:'vpn.example.org',port:443},{host:'192.0.2.2',port:9000}]},link('app','internet')];
   const plan = planRouting(parseGraph(graph),servers);
   assert.ok(plan.issues.some(i=>i.message.includes('443')));

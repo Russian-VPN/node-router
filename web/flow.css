@@ -57,7 +57,6 @@
 .studio-condition>button { padding:9px; min-height:44px }
 .studio-chips { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:5px }
 .studio-chips button { padding:3px 7px; font-size:11px; min-height:25px; border-radius:7px }
-.studio-rules { display:grid; gap:5px; overflow-wrap:anywhere }
 .studio-profile { min-width:0; font-size:13px }
 .studio-profile summary { cursor:pointer; color:#c2d5ef; font-weight:600 }
 .studio-profile pre { max-height:240px; overflow:auto; font-size:12px; color:#acdab5 }
@@ -98,7 +97,6 @@
 }
 .studio-list { display:grid; gap:7px }
 .studio-list button { justify-content:flex-start; text-align:left; overflow-wrap:anywhere }
-.studio-list h2 { margin:10px 0 4px }
 .studio-chips input { padding:7px 10px; font-size:13px }
 .studio-profile pre { margin:10px 0 }
 @media(max-width:480px) {
@@ -115,4 +113,3 @@
   box-shadow:0 6px 24px #0005; color:#edf5ff; font:400 13px/1.5 system-ui,sans-serif;
   white-space:pre-line; overflow-wrap:anywhere; text-align:left;
 }
-.studio-node .dns-dot.idle { color:#94a3b8 }

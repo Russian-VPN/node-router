@@ -1,25 +1,13 @@
 import { withServerNames } from '../shared/flow-servers.js';
-import { migrateDns } from '../shared/flow-domains.js';
 import { lookupDns } from './flow-dns.js';
 import { createHash } from 'node:crypto';
-import { currentNode, emptyGraph, migrateInternet, parseGraph, planRouting } from '../shared/flow.js';
+import { parseGraph, planRouting } from '../shared/flow.js';
 import { config, nodes } from './store.js';
 import { routes, saveRoutes, validateRoutes } from './cdn.js';
 import { ApiError } from './providers.js';
 
 const key = 'flow-studio';
-const read = () => config.get(key) ?? { revision: 0, graph: emptyGraph(), history: [] };
-// Keep the original revision in history, but never feed retired address blocks
-// to the editor or planner. Do not infer routes from deleted connections.
-function activeGraph(graph) {
-  const removed = new Set(graph.nodes.filter(n => n.kind === 'ingress').map(n => n.id));
-
-  return migrateInternet(migrateDns({
-    ...graph, nodes: graph.nodes.filter(n => !removed.has(n.id)).map(currentNode),
-    edges: graph.edges.filter(e => !removed.has(e.source) && !removed.has(e.target)),
-  }));
-}
-
+const read = () => config.get(key);
 function current(revision) {
   const draft = read();
   if (revision !== draft.revision) throw new ApiError(409, 'Схема изменилась в другой вкладке. Скачайте свои правки и обновите страницу.');
@@ -32,8 +20,7 @@ function sanitized(graph) {
 
 // Build a plan from fresh registry data. A saved draft can refer to a deleted
 // server, but a plan must never silently bind to its replacement.
-export function compileFlow(savedGraph, servers) {
-  const graph = activeGraph(savedGraph);
+export function compileFlow(graph, servers) {
   const shared = routes();
   const proxies = nodes.all().map(({ id, name, host, enabled }) => ({ id, name, host, enabled: !!enabled }));
   const { issues, profiles, endpoints, additions } = planRouting(graph, servers, proxies);
@@ -66,38 +53,29 @@ export function flowRoutes(api, listServers) {
       throw error;
     }
   });
-  const inventory = async () => (await listServers()).map(({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }) =>
-    ({ id, name, host, sshPort, legacy, readOnly, protected: protectedHost }));
+  const inventory = async () => (await listServers()).map(({ id, name, host, legacy, readOnly }) =>
+    ({ id, name, host, legacy, readOnly }));
   api.get('/flow/servers', async (_req, res) => res.json(await inventory()));
   api.get('/flow', async (_req, res) => {
     const servers = await inventory();
-    const { graph, revision, history } = read();
-    return res.json({ graph: withServerNames(activeGraph(graph), servers), revision, servers, history: history.map(({ revision, date }) => ({ revision, date })) });
-  });
-  api.get('/flow/history/:revision', (req, res) => {
-    const entry = read().history.find(item => String(item.revision) === req.params.revision);
-    if (!entry) throw new ApiError(404, 'Версия больше недоступна');
-    return res.json(entry.graph);
+    const { graph, revision } = read();
+    return res.json({ graph: withServerNames(sanitized(graph), servers), revision, servers });
   });
   api.put('/flow', (req, res) => {
-    const old = current(req.body?.revision);
-    const graph = migrateDns(sanitized(req.body.graph));
-    const history = old.history.slice(0, 9);
-    if (old.revision) history.unshift({ revision: old.revision, graph: old.graph, date: old.date });
-    const revision = old.revision + 1;
-    config.set(key, { graph, revision, date: Date.now(), history });
-    return res.json({ revision, history: history.map(({ revision, date }) => ({ revision, date })) });
+    const revision = current(req.body?.revision).revision + 1;
+    config.set(key, { graph: sanitized(req.body.graph), revision });
+    return res.json({ revision });
   });
   api.post('/flow/preview', async (req, res) => {
     const servers = await listServers();
     const { graph } = current(req.body?.revision);
-    return res.json(compileFlow(graph, servers).preview);
+    return res.json(compileFlow(sanitized(graph), servers).preview);
   });
   api.post('/flow/apply-cdn', async (req, res) => {
     if (req.body?.confirm !== true) throw new ApiError(400, 'Подтвердите изменение общих маршрутов HAProxy');
     const servers = await listServers();
     const { graph } = current(req.body.revision);
-    const { preview, merged } = compileFlow(graph, servers);
+    const { preview, merged } = compileFlow(sanitized(graph), servers);
     if (preview.manualTargets || preview.issues.length || !preview.changes.length || preview.fingerprint !== req.body.fingerprint)
       throw new ApiError(409, 'Проверьте схему и изменения HAProxy ещё раз');
     return res.json(saveRoutes(merged, preview.cdnRevision));
