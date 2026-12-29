@@ -10,13 +10,14 @@ test('Remnawave Node has three tabs and the remaining blocks keep their own cont
   assert.equal(kinds.remna, 'Remnawave Node');
   assert.ok(!kinds.entry && !kinds.transit);
   assert.deepEqual(blockTabs('internet'), []);
-  assert.deepEqual(blockTabs('gateway'), ['general', 'traffic']);
+  assert.deepEqual(blockTabs('gateway'), ['general']);
   assert.ok(blockTabs('haproxy').includes('hosts'));
   assert.ok(!blockTabs('warp').includes('servers'));
   for (const kind of Object.keys(kinds)) {
     const tabs = blockTabs(kind);
     assert.equal(new Set(tabs).size, tabs.length);
     assert.ok(tabs.every(tab => sections[tab]));
+    assert.ok(!tabs.includes('traffic'));
     assert.ok(!tabs.includes('preview') && !tabs.includes('check'));
   }
 });
@@ -28,6 +29,7 @@ test('a field on an inactive tab can prevent saving and identifies the section t
     ['remna', { name: '  ' }, 'general'], ['remna', { port: 65536 }, 'general'],
     ['remna', { sni: 'https://invalid' }, 'general'], ['remna', { inbound: '' }, 'general'],
     ['remna', { tag: 'bad tag' }, 'general'], ['cdn', { host: '' }, 'connection'],
+    ['block', { tag: 'bad tag' }, 'general'],
     ['haproxy', { address: 'invalid' }, 'general'],
   ]) {
     const node = graph.nodes.find(n => n.kind === kind) || newBlock(kind, 'new', 0, 0);

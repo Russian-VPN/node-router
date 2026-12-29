@@ -91,7 +91,7 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
       <HostFields {...shared} hosts={proxy ? hostsForProxy(panel, graph, block, servers) : panel.hosts} />
     </div>;
   }
-  if (tab === 'traffic') {
+  if (tab === 'general' && !block.servers) {
     const profiles = 'tag' in block ? sourceProfiles(panel, graph, block, servers) : [];
     return <>
       {profiles.map(profile => <div className="rw-block" key={profile.uuid}>

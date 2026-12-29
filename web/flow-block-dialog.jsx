@@ -1,7 +1,6 @@
-import { visualLink } from '../shared/flow-servers.js';
 import { incomingLinks, matches } from './flow-remnawave.js';
 import { useEffect, useId, useState } from 'react';
-import { byPriority, fields, fixed, kinds } from '../shared/flow.js';
+import { fixed, kinds } from '../shared/flow.js';
 import { Action, Modal, useDialogs } from './ui.jsx';
 import { removalMessage, removeBlock } from './flow-data.js';
 import { Icon } from './flow-icons.jsx';
@@ -15,7 +14,6 @@ const hints = {
   general: 'Укажите название и параметры блока на схеме.',
   config: 'Полный JSON профиля Xray. Изменения затронут все ноды с этим профилем.',
   connection: 'Проверьте адрес, порт и параметры подключения.',
-  traffic: 'Условные маршруты проверяются по убыванию приоритета. Основной маршрут идёт последним.',
   hosts: 'Проверьте публичные адреса, порты и хосты в Remnawave.',
 };
 
@@ -105,24 +103,6 @@ function ServerPicker({ block, panel, servers, graph, change, input, query, sear
   </>;
 }
 
-function Traffic({ graph, block }) {
-  const incoming = incomingLinks(graph, block);
-  const outgoing = graph.edges.filter(e => e.source === block.id).sort(byPriority);
-  const get = id => graph.nodes.find(n => n.id === id);
-  return <>
-    {!!incoming.length && <div className="fb-selection"><strong>Откуда приходит трафик</strong>
-      <div className="rw-tags">{incoming.map(e => <span key={e.source}>{get(e.source).name}</span>)}</div>
-    </div>}
-    {outgoing.map(e => <div className="fb-selection" key={e.target}>
-      <div className="fb-pair"><strong>{get(e.target).name}</strong>
-        <small>{visualLink(block, get(e.target)) ? 'Только на схеме' : block.kind === 'haproxy' ? e.sni || get(e.target).sni || 'Без SNI' : e.priority ? 'Приоритет ' + e.priority : 'Основной'}</small></div>
-      {e.conditions.map(c => <small key={c.type}>{fields[c.type]} · {c.values.join(', ')}</small>)}
-    </div>)}
-    <p>{block.kind === 'gateway' ? 'Нажмите на линию от клиента, чтобы указать адрес и порт из подписки.'
-      : 'Чтобы изменить условия маршрута, нажмите на линию связи на схеме.'}</p>
-  </>;
-}
-
 export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const id = useId();
   const { ask } = useDialogs();
@@ -168,7 +148,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
       placeholder={placeholder} onChange={e => change({ [key]: e.target.value })} /></label>;
   const settings = ready
     ? <RemoteFields {...{ json, tab, refs, servers, graph, change, open, go, selection, select }} block={node} panel={ready} />
-    : tab === 'traffic' ? null : <div className="fb-selection"><p>{error || panel?.error ||
+    : <div className="fb-selection"><p>{error || panel?.error ||
       (demo ? 'В примере используются вымышленные серверы. Настройки Xray доступны в рабочей схеме.'
         : panel?.connected ? 'Загрузка данных панели…' : 'Для работы с профилями и хостами подключите API-токен в разделе «Remnawave».')}</p></div>;
   const title = kinds[node.kind];
@@ -199,7 +179,10 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
             </>}
             {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}
-            {!node.servers && 'tag' in node && <button type="button" onClick={() => go('traffic')}>Тег выхода Xray · {node.tag || 'Указать тег'}</button>}
+            {!node.servers && 'tag' in node && <>
+              {input('tag', 'Тег выхода Xray · outboundTag')}
+              {ready && settings}
+            </>}
           </>}
           {(tab === 'connection' || (node.servers && tab === 'general')) && <>
             {node.servers && settings}
@@ -215,11 +198,6 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
               input('tag', 'Тег выхода на предыдущей ноде · outboundTag')}
           </>}
           {(tab === 'config' || tab === 'hosts') && settings}
-          {tab === 'traffic' && <>
-            {'tag' in node && input('tag', 'Тег выхода Xray · outboundTag')}
-            {settings}
-            <Traffic graph={graph} block={node} />
-          </>}
         </div>
       </div>
       <div className="actions fb-footer">
