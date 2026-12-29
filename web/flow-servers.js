@@ -71,19 +71,6 @@ function freePosition(items, preferred) {
   }
 }
 
-// Group newly assigned services without moving already placed siblings.
-export function positionServices(graph) {
-  const placed = graph.nodes.filter(n => n.parent && n.positioned && n.x >= left &&
-    n.x <= fullWidth - left - card.width && n.y >= top && n.y <= 20000);
-  const nodes = graph.nodes.map(n => {
-    if (!n.parent || placed.includes(n)) return n;
-    const next = { ...n, ...freePosition(placed.filter(item => item.parent === n.parent)), positioned: true };
-    placed.push(next);
-    return next;
-  });
-  return { ...graph, nodes };
-}
-
 export function inside(graph, point, raised) {
   const contains = box => {
     if (box.kind !== 'server') return false;
@@ -105,12 +92,8 @@ export function serviceBlock(graph, box, kind, point) {
       y: Math.max(top, Math.min(height - footer - card.height, Math.round(point.y - box.y - card.height / 2))),
     };
   }
-  Object.assign(block, freePosition(used, preferred), { positioned: true });
-  if (kind === 'haproxy') block.port = 443;
-  if (router(kind)) {
-    block.servers = [box.serverId];
-    if (used.some(n => n.port === 443)) block.port = 9000;
-  }
+  Object.assign(block, freePosition(used, preferred));
+  if (router(kind) && used.some(n => n.port === 443)) block.port = 9000;
   while (used.some(n => n.port === block.port) && block.port < 65535) block.port++;
   const count = used.filter(n => n.kind === kind).length;
   if (count) {
@@ -164,37 +147,4 @@ export function arrangeServers(graph) {
 // Expanding a server only changes its own bounds.
 export function setCollapsed(graph, id, collapsed) {
   return { ...graph, nodes: graph.nodes.map(n => n.id === id ? { ...n, collapsed } : n) };
-}
-
-// Only reuse explicit single-server assignments or a unique proxy address.
-// This runs on request. It does not query machines or install services.
-export function groupAssigned(graph, servers) {
-  const boxes = [], owner = new Map();
-  for (const node of graph.nodes) {
-    if (node.parent) continue;
-    const matches = servers.filter(s => node.servers?.length === 1 ? s.id === node.servers[0]
-      : node.kind === 'haproxy' && node.address && s.host.toLowerCase() === node.address.toLowerCase());
-    if (matches.length !== 1) continue;
-    const server = matches[0];
-    let box = [...graph.nodes, ...boxes].find(n => n.serverId === server.id);
-    if (!box) {
-      box = { ...newBlock('server', crypto.randomUUID(), node.x, node.y), serverId: server.id };
-      boxes.push(box);
-    }
-    owner.set(node.id, box.id);
-  }
-  if (!owner.size) throw new Error('Нет однозначных привязок. Проверьте адрес HAProxy и выбранные серверы нод.');
-  const nodes = graph.nodes.map(n => owner.has(n.id) ? { ...n, parent: owner.get(n.id),
-    ...(n.kind === 'haproxy' ? { port: 443 } : {}) } : n).concat(boxes);
-  const edges = graph.edges.map(edge => {
-    const box = owner.get(edge.target);
-    const from = nodes.find(n => n.id === edge.source);
-    const to = nodes.find(n => n.id === edge.target);
-    if (!box || box === from.parent) return edge;
-    const route = { ...edge, target: box };
-    if (from.kind === 'haproxy' || from.kind === 'cdn' || router(from.kind)) route.port = to.port;
-    if (from.kind === 'haproxy') route.sni = to.sni;
-    return route;
-  });
-  return arrangeServers(positionServices(parseGraph({ ...graph, nodes, edges })));
 }

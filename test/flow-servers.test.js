@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyGraph, newBlock, parseGraph, planRouting } from '../shared/flow.js';
 import { link, proxyInputs, replaceBlock, removalMessage, removeBlock } from '../web/flow-data.js';
-import { visibleConnections, arrangeServers, groupAssigned, inside, setCollapsed, removeServer, positionServices, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
+import { visibleConnections, arrangeServers, inside, setCollapsed, removeServer, serviceBlock, serverSize, serviceExtent } from '../web/flow-servers.js';
 
 const servers = [{ id: 'a', host: '192.0.2.10' }, { id: 'b', host: '192.0.2.20' }];
 function example() {
@@ -10,10 +10,10 @@ function example() {
   const add = (kind, id, props) => graph.nodes.push({ ...newBlock(kind, id, 0, 0), ...props });
   add('server', 'one', { serverId:'a' });
   add('server', 'two', { serverId:'b' });
-  add('web', 'web', { parent:'one' });
-  add('panel', 'panel', { parent:'one' });
-  add('haproxy', 'ha', { parent:'one', port:443 });
-  add('remna', 'xray', { parent:'two', port:9000, servers:['a'] });
+  add('web', 'web', { parent:'one', x:38, y:96 });
+  add('panel', 'panel', { parent:'one', x:348, y:96 });
+  add('haproxy', 'ha', { parent:'one', x:38, y:220, port:443 });
+  add('remna', 'xray', { parent:'two', x:38, y:96, port:9000 });
   graph.edges.push(link('gateway','one'), { ...link('ha','two'), domain:'node.example.org', sni:'vpn.example.org', port:9000 },
     link('xray','internet'));
   return parseGraph(graph);
@@ -21,7 +21,6 @@ function example() {
 
 test('VPS owns Xray binding and domain routing preserves independent SNI', () => {
   const graph = example();
-  assert.deepEqual(graph.nodes.find(n => n.id === 'xray').servers, ['b']);
   const plan = planRouting(graph, servers);
   assert.deepEqual(plan.issues, []);
   assert.deepEqual(plan.additions, [{ sni:'vpn.example.org', target:'node.example.org', port:9000 }]);
@@ -66,20 +65,6 @@ test('layout, expansion and deletion preserve independent nodes and remove dangl
   assert.ok(!removed.nodes.some(n => n.id === 'xray'));
   assert.ok(!removed.edges.some(e => e.source === 'xray' || e.target === 'two'));
   assert.ok(planRouting(removed, servers).issues.some(i => /основного/.test(i.message)));
-});
-
-test('grouping only uses uniquely assigned servers and leaves the original draft untouched', () => {
-  const original = emptyGraph();
-  const ha = { ...newBlock('haproxy','ha',100,0), address:servers[0].host };
-  const entry = { ...newBlock('remna','xray',400,0), servers:['b'], port:9000, sni:'vpn.example.org' };
-  original.nodes.push(ha, entry);
-  original.edges.push(link('gateway','ha'),link('ha','xray'),link('xray','internet'));
-  const snapshot = structuredClone(original);
-  const next = groupAssigned(original, servers);
-  assert.deepEqual(original, snapshot);
-  assert.equal(next.nodes.filter(n => n.kind === 'server').length, 2);
-  assert.deepEqual(planRouting(next,servers),planRouting(original,servers));
-  assert.throws(() => groupAssigned(original, []), /привязок/);
 });
 
 test('DNS changes never rewrite the SNI or authorize a missing or local destination', () => {
@@ -140,7 +125,7 @@ test('removing a service preserves its VPS, siblings and server-level routes', (
 });
 
 test('service positions survive a round trip, server movement, collapse, arrangement and sibling removal', () => {
-  const graph = positionServices(example());
+  const graph = example();
   const box = graph.nodes.find(n => n.id === 'one');
   const items = graph.nodes.filter(n => n.parent === box.id);
   assert.equal(new Set(items.map(n => n.x + ',' + n.y)).size, items.length);
@@ -148,14 +133,13 @@ test('service positions survive a round trip, server movement, collapse, arrange
   Object.assign(web, { x: 319, y: 203 });
   box.x -= 800;
   box.y += 230;
-  const next = positionServices(parseGraph(setCollapsed(removeBlock(graph, 'panel'), box.id, true)));
+  const next = parseGraph(setCollapsed(removeBlock(graph, 'panel'), box.id, true));
   const arranged = arrangeServers(setCollapsed(next, box.id, false));
   assert.deepEqual(arranged.nodes.find(n => n.id === 'web'), web);
-  assert.deepEqual(positionServices(arranged), arranged);
 });
 
 test('palette drops use server coordinates and avoid placing new services over existing apps', () => {
-  const graph = positionServices(example());
+  const graph = example();
   const box = graph.nodes.find(n => n.id === 'one');
   box.x = -410;
   box.y = 210;

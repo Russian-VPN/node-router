@@ -22,14 +22,15 @@ test('DNS lookup normalizes names, compares both IP families and separates missi
   await assert.rejects(lookupDns('https://example.org', dns), /домен/);
 });
 
-const servers = [{ id:'s', host:'192.0.2.18' }];
+const servers = [{ id:'s', host:'192.0.2.18' }, { id:'front', host:'192.0.2.1' }];
 function diagram() {
   const graph = emptyGraph();
   graph.domains = [{ domain:'vpn.example.org', ip:'192.0.2.1' }];
-  graph.nodes.push(newBlock('haproxy','proxy',0,0),
+  graph.nodes.push({ ...newBlock('server','front',0,0), serverId:'front' },
+    { ...newBlock('haproxy','proxy',38,96), parent:'front' },
     { ...newBlock('server','box',0,0), serverId:'s' },
     { ...newBlock('remna','app',0,0), parent:'box', port:9000 });
-  graph.edges.push({ ...link('gateway','proxy'), endpoints:[
+  graph.edges.push({ ...link('gateway','front'), endpoints:[
     { host:'vpn.example.org',port:8443 }, { host:'other.example.org',port:443 }] },
     { ...link('proxy','box'), domain:'origin.example.org', sni:'hello.example.org', port:9000 }, link('app','internet'));
   return parseGraph(graph);

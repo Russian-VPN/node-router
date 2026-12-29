@@ -14,7 +14,8 @@ test('Umzug seeds a new database or keeps the current diagram, once and atomical
   assert.deepEqual(read(), { revision: 0, graph: emptyGraph() });
   db.exec('DELETE FROM migrations');
   const current = { revision: 42, graph: sampleGraph() };
-  const old = { ...current, history: [{ revision: 41, graph: emptyGraph() }] };
+  const old = { ...structuredClone(current), history: [{ revision: 41, graph: emptyGraph() }] };
+  Object.assign(old.graph.nodes.find(n => n.kind === 'remna'), { positioned:true, servers:['sample-a'], sni:'example.org' });
   db.prepare('UPDATE config SET data=?').run(JSON.stringify(old));
   db.exec("CREATE TRIGGER fail BEFORE INSERT ON migrations BEGIN SELECT RAISE(ABORT, 'fail'); END");
   await assert.rejects(migrate(db));
@@ -23,5 +24,5 @@ test('Umzug seeds a new database or keeps the current diagram, once and atomical
   await migrate(db);
   await migrate(db);
   assert.deepEqual(read(), current);
-  assert.equal(db.prepare('SELECT count(*) AS n FROM migrations').get().n, 1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM migrations').get().n, 2);
 });

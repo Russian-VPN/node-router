@@ -1,3 +1,4 @@
+import { arrangeServers } from './flow-servers.js';
 import { listenersByPort } from '../shared/flow-servers.js';
 import { emptyGraph, kinds, fixed, newBlock, parseGraph } from '../shared/flow.js';
 
@@ -7,48 +8,21 @@ export const link = (source, target) => ({ source, target, priority: 0, conditio
 
 export function sampleGraph() {
   const graph = emptyGraph();
-  const add = (kind, id, name, params) => graph.nodes.push({ ...newBlock(kind, id, 0, 0), name, ...params });
-  add('remna', 'entry-a', 'Remnawave Node 01', { servers: ['sample-a'], inbound: 'entry-01' });
-  add('remna', 'entry-b', 'Remnawave Node 02', { servers: ['sample-b'], inbound: 'entry-02' });
-  add('block', 'ads', 'Блокировка рекламы', {});
-  add('remna', 'transit', 'Remnawave Node 03', { inbound: 'transit-in', servers: ['sample-c'] });
-  for (const suffix of ['a', 'b']) {
-    const entry = 'entry-' + suffix;
-    graph.edges.push(link('gateway', entry), link(entry, 'transit'),
-      { source: entry, target: 'ads', priority: 100, conditions: [{ type: 'geosite', values: ['category-ads-all'] }] });
+  for (const [i, server] of sampleServers.entries()) {
+    const id = ['entry-a', 'entry-b', 'transit'][i];
+    graph.nodes.push({ ...newBlock('server', server.id, i * 400, 0), serverId: server.id },
+      { ...newBlock('remna', id, 38, 96), parent: server.id, inbound: i === 2 ? 'transit-in' : 'entry-0' + (i + 1) });
+    if (i < 2) graph.edges.push(link('gateway', server.id), { ...link(id, 'sample-c'), port: 443 },
+      { ...link(id, 'ads'), priority: 100, conditions: [{ type: 'geosite', values: ['category-ads-all'] }] });
   }
+  graph.nodes.push({ ...newBlock('block', 'ads', 0, 0), name: 'Блокировка рекламы' });
   graph.edges.push(link('transit', 'internet'));
-  return arrange(graph);
+  return arrangeServers(graph);
 }
 
 export const sampleServers = ['a', 'b', 'c'].map((id, i) => ({
   id: 'sample-' + id, name: 'nl-amsterdam-0' + [5, 4, 1][i], host: '192.0.2.' + (10 + i),
 }));
-
-// Longest-path ranks keep branches aligned even with multiple parents.
-export function arrange(graph) {
-  const ranks = new Map();
-  const rank = node => {
-    if (!ranks.has(node.id)) {
-      const parents = graph.edges.filter(e => e.target === node.id).map(e => graph.nodes.find(n => n.id === e.source));
-      ranks.set(node.id, node.kind === 'gateway' ? 0 : 1 + Math.max(0, ...parents.map(rank)));
-    }
-    return ranks.get(node.id);
-  };
-  const blocks = graph.nodes.filter(n => n.kind !== 'internet');
-  const last = Math.max(1, ...blocks.map(rank)) + 1;
-  ranks.set('internet', last);
-  const nodes = graph.nodes.map(node => {
-    const at = rank(node);
-    const column = graph.nodes.filter(n => rank(n) === at).sort((a, b) => a.y - b.y);
-    // Keep the horizontal lane clear for a direct link bypassing this column.
-    const bypass = graph.edges.some(e => ranks.get(e.source) < at && ranks.get(e.target) > at);
-    const centered = column.indexOf(node) - (column.length - 1) / 2;
-    const offset = bypass && column.length % 2 ? centered + (centered < 0 ? -0.75 : 0.75) : centered;
-    return { ...node, x: at * 308, y: Math.round(offset * (column.length === 2 ? 204 : 146)) };
-  });
-  return { ...graph, nodes };
-}
 
 export function proxyInputs(graph, target) {
   return [...listenersByPort(graph, target).values()].filter(service => service?.kind === 'remna');

@@ -1,6 +1,6 @@
 import { planRouting, router } from '../shared/flow.js';
 import { replaceBlock } from './flow-data.js';
-import { blockBindings, matches } from './flow-remnawave.js';
+import { blockBinding } from './flow-remnawave.js';
 
 export const sections = {
   general: 'Основное', config: 'Конфигурация', hosts: 'Хосты',
@@ -8,23 +8,9 @@ export const sections = {
 };
 
 export function blockTabs(kind) {
-  if (kind === 'internet') return [];
-  return router(kind)
-    ? ['general', 'config', 'hosts']
-    : ['general', ...(kind === 'cdn' ? ['connection'] : []),
-      ...(['haproxy', 'cdn'].includes(kind) ? ['hosts'] : [])];
-}
-
-// Keep one card for a unique match. Never infer an SSH association from a shared address.
-export function serverCards(panel, servers) {
-  const cards = servers.map(server => ({ server }));
-  for (const node of panel?.nodes || []) {
-    const hits = cards.filter(c => c.server && matches(node, c.server.host));
-    if (hits.length === 1 && panel.nodes.filter(n => matches(n, hits[0].server.host)).length === 1)
-      hits[0].node = node;
-    else cards.push({ node });
-  }
-  return cards;
+  if (router(kind)) return ['general', 'config', 'hosts'];
+  if (kind === 'cdn') return ['general', 'connection', 'hosts'];
+  return ['gateway', 'block'].includes(kind) ? ['general'] : [];
 }
 
 export function inspectBlock(graph, node, servers, panel) {
@@ -42,14 +28,10 @@ export function inspectBlock(graph, node, servers, panel) {
   for (const issue of plan.issues.filter(i => i.id === node.id)) {
     warn('general', issue.message);
   }
-  if (node.servers) {
+  if (panel && router(node.kind)) {
     const rules = plan.profiles.find(p => p.id === node.id)?.routing.rules || [];
-    if (!node.parent && graph.edges.some(e => e.target === node.id && graph.nodes.some(n => n.id === e.source && n.kind === 'haproxy'))) {
-      if (!node.sni) warn('general', 'Для маршрута HAProxy укажите SNI.');
-      if (node.servers.length > 1) warn('general', 'Для HAProxy выберите одну ноду на каждый SNI.');
-    }
-    if (panel) for (const ref of blockBindings(panel, node, servers)) {
-      if (!ref.node) continue;
+    const ref = blockBinding(panel, graph, node, servers);
+    if (ref.node) {
       if (!ref.inbound) warn('general', ref.node.name + ' · вход не активен в Remnawave.');
       else if (ref.inbound.port && ref.inbound.port !== node.port)
         warn('general', ref.node.name + ' · порт Xray в панели — ' + ref.inbound.port + '.');

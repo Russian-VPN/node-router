@@ -79,7 +79,7 @@ export function EdgeDialog({ graph, edge, switchEdge, close, update, servers, de
   const node = graph.nodes.find(n => n.id === from);
   const end = graph.nodes.find(n => n.id === to);
   const internet = router(node?.kind) && end?.kind === 'internet';
-  const exits = internet && internetExits(panel?.syncedAt && panel.connected && !panel.error && !error ? panel : null, node, servers);
+  const exits = internet && internetExits(panel?.syncedAt && panel.connected && !panel.error && !error ? panel : null, graph, node, servers);
   const [selection, selectExit] = useState(null);
   const outbound = selection ?? edge.outboundTag ?? (edit ? 'direct' : exits?.preferred ?? 'direct');
   const [specific, choose] = useState(!!edge.priority);
@@ -194,10 +194,10 @@ export function EdgeDialog({ graph, edge, switchEdge, close, update, servers, de
 
 function Profile({ profile, demo, panel, accept, plan, revision }) {
   const [error, fail] = useState('');
-  const { routing, server, port, sni } = profile;
+  const { routing, server, port } = profile;
   return <details className="studio-profile">
     <summary>{server} · {profile.name} · правил {routing.rules.length}</summary>
-    <p>{profile.host}:{port} {sni}</p>
+    <p>{profile.host}:{port}</p>
     {!demo && panel?.syncedAt && <FlowProfile key={panel.id} panel={panel} accept={accept} plan={plan} route={profile} revision={revision} />}
     <pre>{JSON.stringify({ routing }, null, 2)}</pre>
     <button onClick={() => saveFile('routing-' + routing.rules[0].inboundTag + '.json', { routing })}>Скачать правила</button>
@@ -244,18 +244,18 @@ export function PlanDialog({ plan, revision, demo, close, edit }) {
           {profiles.map((profile, i) => <Profile key={i} profile={profile} demo={demo} panel={panel} accept={accept} plan={plan} revision={revision} />)}
           {!demo && !!changes.length && <>
             <h2>Общие маршруты HAProxy</h2>
-            {plan.manualTargets ? <p>Только предпросмотр. Для публикации выберите серверы из реестра для всех маршрутов HAProxy.</p> : proxies.length ? <p>Активные ноды получат изменения сразу, остальные при включении. Другие домены сохранятся.</p>
+            {proxies.length ? <p>Активные ноды получат изменения сразу, остальные при включении. Другие домены сохранятся.</p>
               : <p>Сейчас нет подключённых HAProxy. Маршруты сохранятся в панели для будущих нод.</p>}
             {proxies.map(n => <small key={n.id}>{n.name} · {n.host} · {n.enabled ? 'синхронизация включена' : 'на паузе'}</small>)}
             {changes.map(({ before, next }) => <div className="studio-summary" key={next.sni}>
               <strong>{next.sni}</strong><p>{before ? before.target + ':' + before.port : 'Новый маршрут'} → {next.target}:{next.port}</p>
             </div>)}
-            {!plan.manualTargets && <Action className="primary" onClick={async () => {
+            <Action className="primary" onClick={async () => {
               if (!await ask('Обновить общие маршруты всех HAProxy? Возможен короткий перерыв трафика. Профили Xray останутся без изменений.')) return;
               const result = await api('/flow/apply-cdn', 'POST', { revision, fingerprint: plan.fingerprint, confirm: true });
               close();
               await notify('Версия №' + result.revision + ' сохранена. Доставка отслеживается в «Серверы / CDN».', 'Маршруты HAProxy');
-            }}>Применить только HAProxy</Action>}
+            }}>Применить только HAProxy</Action>
           </>}
           {!demo && !changes.length && <p>Изменений общих маршрутов HAProxy нет.</p>}
         </>}

@@ -81,7 +81,7 @@ export function serviceGraph(graph, servers) {
         problem(from, 'выберите вход Xray на другом сервере');
         continue;
       }
-      if (from.servers && child.kind !== 'remna') {
+      if (from.kind === 'remna' && child.kind !== 'remna') {
         problem(from, 'выберите порт Remnawave Node');
         continue;
       }

@@ -44,8 +44,7 @@ export function changeDomain(graph, previous, value) {
 
 export function targetHost(graph, servers, target) {
   const n = graph.nodes.find(item => item.id === target);
-  const id = n?.serverId || (n?.servers?.length === 1 && n.servers[0]);
-  return servers.find(s => s.id === id)?.host || n?.backend || n?.address || '';
+  return servers.find(s => s.id === n?.serverId)?.host || '';
 }
 
 export function domainChecks(graph, servers, results) {

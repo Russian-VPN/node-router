@@ -37,10 +37,7 @@ export function compileFlow(graph, servers) {
       issues.push({ message: 'HAProxy · ' + error.message });
     }
   }
-  const manualTargets = graph.edges.some(edge =>
-    graph.nodes.some(n => n.id === edge.source && n.kind === 'haproxy') &&
-    graph.nodes.some(n => n.id === edge.target && n.backend));
-  const plan = { manualTargets, issues, profiles, endpoints, changes, proxies, cdnRevision: shared.revision };
+  const plan = { issues, profiles, endpoints, changes, proxies, cdnRevision: shared.revision };
   const fingerprint = createHash('sha256').update(JSON.stringify(plan)).digest('hex');
   return { preview: { ...plan, fingerprint }, merged };
 }
@@ -76,7 +73,7 @@ export function flowRoutes(api, listServers) {
     const servers = await listServers();
     const { graph } = current(req.body.revision);
     const { preview, merged } = compileFlow(sanitized(graph), servers);
-    if (preview.manualTargets || preview.issues.length || !preview.changes.length || preview.fingerprint !== req.body.fingerprint)
+    if (preview.issues.length || !preview.changes.length || preview.fingerprint !== req.body.fingerprint)
       throw new ApiError(409, 'Проверьте схему и изменения HAProxy ещё раз');
     return res.json(saveRoutes(merged, preview.cdnRevision));
   });

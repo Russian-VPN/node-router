@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Action } from './ui.jsx';
 import { openProfile, ProfileForm, readProfile } from './remnawave.jsx';
-import { hostsForProxy, nodeResources, selectedHost, sourceProfiles } from './flow-remnawave.js';
+import { hostsFor, selectedHost, sourceProfiles } from './flow-remnawave.js';
 
 function ProfileActions({ panel, profile, node, open }) {
   return <div className="rw-block-row">
@@ -80,18 +80,11 @@ function ProfileSettings({ panel, profile, json }) {
   </div>;
 }
 
-export function RemoteFields({ tab, panel, refs, block, servers, graph, change, open, go, selection, select, json }) {
+export function RemoteFields({ tab, panel, bound, block, servers, graph, change, open, go, selection, select, json }) {
   const shared = { panel, block, change, open, selection, select };
-  const bound = refs.filter(r => r.node);
-  if (tab === 'hosts' && !block.servers) {
-    const proxy = block.kind === 'haproxy';
-    return <div className="rw-block">
-      {proxy && <small>Хосты по SNI и входам подключённых нод. Адрес HAProxy задаётся отдельно.</small>}
-      <HostFields {...shared} hosts={proxy ? hostsForProxy(panel, graph, block, servers) : panel.hosts} />
-    </div>;
-  }
-  if (tab === 'general' && !block.servers) {
-    const profiles = 'tag' in block ? sourceProfiles(panel, graph, block, servers) : [];
+  if (block.kind === 'cdn') return <div className="rw-block"><HostFields {...shared} hosts={panel.hosts} /></div>;
+  if (block.kind === 'block') {
+    const profiles = sourceProfiles(panel, graph, block, servers);
     return <>
       {profiles.map(profile => <div className="rw-block" key={profile.uuid}>
         <ProfileActions panel={panel} profile={profile} open={open} />
@@ -101,11 +94,11 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
       </div>)}
     </>;
   }
-  if (!bound.length) return <small>Не удалось определить ноду Remnawave. Проверьте привязку сервера на вкладке «Основное».</small>;
-  if (tab === 'general') return bound.map(({ node, profile, inbounds, inbound }) => {
+  const { node, profile, inbounds, inbound } = bound;
+  if (!node) return <small>Не удалось определить ноду Remnawave. Проверьте привязку сервера на вкладке «Основное».</small>;
+  if (tab === 'general') {
     const apply = i => change({ inbound: i.tag, port: i.port || block.port });
     return <div className="rw-block" key={node.uuid}>
-      {bound.length > 1 && <strong>{node.name}</strong>}
       <ProfileActions {...{ panel, profile, node, open }} />
       {!!inbounds.length && <div className="rw-block-row">
         <label>Вход из Remnawave<select value={inbound?.uuid || ''} onChange={e => apply(inbounds.find(i => i.uuid === e.target.value))}>
@@ -114,14 +107,12 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
         </select></label>
         {inbound?.port && inbound.port !== block.port && <button type="button" onClick={() => apply(inbound)}>Взять порт {inbound.port}</button>}
       </div>}
-      {bound.length > 1 && <small>Тег и порт общие для всех нод блока.</small>}
     </div>;
-  });
-  const { profiles, hosts } = nodeResources(panel, bound);
-  if (!profiles.length) return <button type="button" onClick={() => go('general')}>Назначить профиль на вкладке «Основное»</button>;
-  if (tab === 'config') return profiles.map(profile =>
-    <ProfileSettings key={JSON.stringify([panel.id, profile.uuid, profile.revision])} {...{ panel, profile, json }} />);
-  if (!bound.some(r => r.inbound)) return <button type="button" onClick={() => go('general')}>Выбрать активный вход на вкладке «Основное»</button>;
+  }
+  const hosts = hostsFor(panel, profile, inbound);
+  if (!profile) return <button type="button" onClick={() => go('general')}>Назначить профиль на вкладке «Основное»</button>;
+  if (tab === 'config') return <ProfileSettings key={JSON.stringify([panel.id, profile.uuid, profile.revision])} {...{ panel, profile, json }} />;
+  if (!inbound) return <button type="button" onClick={() => go('general')}>Выбрать активный вход на вкладке «Основное»</button>;
   if (panel.hostsError) return <small className="bad">{panel.hostsError}</small>;
   if (!hosts.length) return <small>В Remnawave нет хостов для выбранного входа.</small>;
   return hosts.map(host => <div className="rw-block" key={host.uuid}>
@@ -131,7 +122,6 @@ export function RemoteFields({ tab, panel, refs, block, servers, graph, change, 
     </div>
     <div className="rw-block-row">
       <small>SNI · {host.sni || 'не задан'}</small>
-      {!block.parent && host.sni && <button type="button" onClick={() => change({ sni: host.sni })}>Взять SNI</button>}
     </div>
   </div>);
 }

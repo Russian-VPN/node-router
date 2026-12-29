@@ -1,9 +1,10 @@
+import * as vps from './002-vps.js';
 import { Umzug } from 'umzug';
 import * as flow from './001-flow.js';
 
 export async function migrate(db) {
   const runner = new Umzug({
-    context: db, migrations: [flow],
+    context: db, migrations: [flow, vps],
     storage: {
       executed: async () => db.prepare('SELECT name FROM migrations ORDER BY name').all().map(r => r.name),
       logMigration: async ({ name }) => db.prepare('INSERT INTO migrations(name) VALUES (?)').run(name),

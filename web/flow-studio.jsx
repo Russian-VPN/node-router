@@ -1,7 +1,7 @@
 import { domainChecks, domainList, edgeHosts, edgeLabel, targetHost } from '../shared/flow-domains.js';
 import { configReader, expandedProxies } from './flow-haproxy.js';
 import { ServerNode, ServerDialog, ServicePicker } from './flow-servers.jsx';
-import { visibleConnections, groupAssigned, inside, setCollapsed, serverSize, serviceExtent, serviceBlock, arrangeServers } from './flow-servers.js';
+import { visibleConnections, inside, setCollapsed, serverSize, serviceExtent, serviceBlock, arrangeServers } from './flow-servers.js';
 import { members, services, localLink, visualLink, decorative, withServerNames } from '../shared/flow-servers.js';
 import { checkDns } from './flow-dns.jsx';
 import { blockHelp, usePaletteHelp } from './flow-help.js';
@@ -10,8 +10,8 @@ import { Background, BaseEdge, Controls, getSmoothStepPath, Handle, MarkerType, 
 import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
-import { Action, api, enc, useDialogs } from './ui.jsx';
-import { paletteKinds, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
+import { Action, Modal, Form, api, enc, useDialogs } from './ui.jsx';
+import { paletteKinds, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
@@ -85,17 +85,12 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
       }
       let note = node.tag || 'Общие маршруты', address;
       if (node.kind === 'gateway') note = 'Начало подключения';
-      if (node.kind === 'haproxy') note = (node.address || 'HAProxy') + ' · ' + graph.edges.filter(e => e.source === node.id && !visualLink(node, get(e.target))).length + ' SNI';
+      if (node.kind === 'haproxy') note = 'HAProxy · ' + graph.edges.filter(e => e.source === node.id && !visualLink(node, get(e.target))).length + ' SNI';
       if (node.host) note = node.host + ':' + node.port;
-      if (node.servers) {
-        const server = servers.find(s => s.id === node.servers[0]);
-        address = node.backend || (node.servers.length === 1 ? server?.host : null);
-        note = !node.servers.length ? node.backend || 'Выберите сервер' : server ? (server.name && server.name !== node.name ? server.name : server.host)
-          + (node.servers.length > 1 ? ' +' + (node.servers.length - 1) : '') : 'Сервер удалён';
-      }
       const parent = get(node.parent);
+      if (router(node.kind)) address = servers.find(s => s.id === parent.serverId)?.host;
       if (parent) note = node.engine ? (node.engine === 'nginx' ? 'Nginx' : 'Caddy') :
-        node.servers ? 'Xray · ' + node.inbound : node.kind === 'panel' ? 'Только на схеме' : note;
+        router(node.kind) ? 'Xray · ' + node.inbound : node.kind === 'panel' ? 'Только на схеме' : note;
       const siblings = parent && members(graph, parent.id);
       return { id: node.id, type: 'studio', position: { x: node.x, y: node.y },
         ...(parent && { parentId: parent.id, zIndex: raised === parent.id ? 1102 : 1, draggable: true, extent: serviceExtent(parent, siblings),
@@ -344,12 +339,7 @@ function Editor({ initial, onPending }) {
       <div className="studio-actions">
         {example ? <>
           <button onClick={() => sample(null)}>Выйти из примера</button>
-          <Action onClick={async () => {
-            if (!await ask('Заменить вашу схему примером? Вымышленные серверы будут отвязаны.')) return;
-            const nodes = graph.nodes.map(n => n.servers ? { ...n, servers: [] } : n);
-            sample(null);
-            setDraft({ ...graph, nodes, domains: domainList(draft) });
-          }}>Взять за основу</Action>
+          <button onClick={() => open({ copy: true })}>Взять за основу</button>
         </> : <>
           <small role="status">{busy ? 'Сохраняю…' : dirty ? 'Не сохранено' : saved.revision ? 'Сохранено · №' + saved.revision : 'Новая схема'}</small>
           <button disabled={!dirty || busy} onClick={save}><Icon name="save" />Сохранить</button>
@@ -374,18 +364,31 @@ function Editor({ initial, onPending }) {
       <button title="Отменить" aria-label="Отменить" disabled={!past.length} onClick={() => {
         (example ? setExample : setDraft)(past.at(-1)); undo(past.slice(0,-1)); refit();
       }}><Icon name="undo" /></button>
-      {!example && graph.nodes.some(n => !n.parent && (n.servers?.length === 1 || n.kind === 'haproxy' && n.address)) &&
-        <Action onClick={async () => {
-          const grouped = groupAssigned(graph, servers);
-          const count = grouped.nodes.filter(n => n.parent).length - graph.nodes.filter(n => n.parent).length;
-          if (await ask('Разместить сервисы по привязкам из реестра (' + count + ')? Раскладка изменится, внутренние связи станут визуальными. Проверьте порты перед публикацией.'))
-            update(grouped, true);
-        }}>Сгруппировать по серверам</Action>}
-      <button onClick={() => update(graph.nodes.some(n => n.kind === 'server') ? arrangeServers(graph) : arrange(graph), true)}><Icon name="arrange" />Упорядочить</button>
+      <button onClick={() => update(arrangeServers(graph), true)}><Icon name="arrange" />Упорядочить</button>
     </div>
     <StudioCanvas raised={raised} raise={raise} dns={dns} graph={graph} servers={servers} update={update} open={open} demo={!!example} sample={() => sample(sampleGraph())} fitKey={fitKey} />
+    {modal?.copy && <Modal title="Взять за основу" close={close}>
+      <Form onSave={async values => {
+        const nodes = graph.nodes.map(n => n.kind === 'server' ? { ...n, serverId: values[n.id] } : n);
+        const next = parseGraph({ ...graph, nodes, domains: domainList(draft) });
+        if (await ask('Заменить рабочую схему примером с выбранными серверами?')) {
+          sample(null);
+          setDraft(next);
+        }
+      }}>
+        <p>Выберите отдельный VPS из реестра для каждого сервера примера.</p>
+        {graph.nodes.filter(n => n.kind === 'server').map(n => <label key={n.id}>{n.name}
+          <select required name={n.id} defaultValue="">
+            <option disabled value="">Выберите сервер</option>
+            {inventory.map(server => <option key={server.id} value={server.id}>{server.name || server.host}</option>)}
+          </select>
+        </label>)}
+        <div className="row actions"><button type="button" onClick={close}>Отмена</button>
+          <button className="primary">Продолжить</button></div>
+      </Form>
+    </Modal>}
     {modal?.picker && <ServicePicker graph={graph} {...modal.picker} open={open} close={close} />}
-    {modal?.block && (modal.block.kind === 'server' || decorative(modal.block) || (modal.block.kind === 'haproxy' && modal.block.parent))
+    {modal?.block && (modal.block.kind === 'server' || decorative(modal.block) || modal.block.kind === 'haproxy')
       ? <ServerDialog configs={configs} demo={!!example} block={modal.block} graph={graph} servers={servers} close={close}
         update={next => update(next, next.nodes.length !== graph.nodes.length)} />
       : modal?.block && modal.block.kind !== 'internet' && <BlockDialog demo={!!example} graph={graph} servers={servers} block={modal.block} close={close}

@@ -1,13 +1,12 @@
-import { incomingLinks, matches } from './flow-remnawave.js';
+import { incomingLinks, matches, blockBinding } from './flow-remnawave.js';
 import { useEffect, useId, useState } from 'react';
 import { fixed, kinds } from '../shared/flow.js';
 import { Action, Modal, useDialogs } from './ui.jsx';
 import { removalMessage, removeBlock } from './flow-data.js';
 import { Icon } from './flow-icons.jsx';
 import { RemoteEditor, useFlowPanel } from './remnawave.jsx';
-import { blockBindings, chooseNode } from './flow-remnawave.js';
 import { RemoteFields } from './flow-remnawave-fields.jsx';
-import { blockTabs, inspectBlock, sections, serverCards } from './flow-block.js';
+import { blockTabs, inspectBlock, sections } from './flow-block.js';
 import './flow-block.css';
 
 const hints = {
@@ -49,60 +48,6 @@ function Tabs({ tabs, tab, go, issues, id }) {
   </div>;
 }
 
-function ServerPicker({ block, panel, servers, graph, change, input, query, search }) {
-  const cards = serverCards(panel, servers);
-  const missing = block.servers.filter(id => !servers.some(s => s.id === id));
-  const visible = cards.filter(({ server, node }) => [server?.name, server?.host, node?.name, node?.address]
-    .some(v => v?.toLowerCase().includes(query.trim().toLowerCase())));
-  const templates = graph.nodes.filter(n => n.kind === block.kind && n.id !== block.id);
-  const assigned = block.servers.map(id => servers.find(s => s.id === id)).map(s => s?.name || s?.host || 'Сервер удалён');
-  if (block.backend) assigned.push(block.backend);
-  function toggle(server, node) {
-    if (server && block.servers.includes(server.id))
-      return change({ servers: block.servers.filter(id => id !== server.id) });
-    if (!server && block.backend === node.address) return change({ backend: '' });
-    if (server && block.servers.length) return change({ servers: [...block.servers, server.id] });
-    if (!node) return change({ backend: '', servers: [server.id] });
-    const patch = chooseNode(panel, node, servers, block);
-    if (block.name === kinds[block.kind]) patch.name = node.name.slice(0, 64);
-    change(patch);
-  }
-  return <>
-    {!!templates.length && <details className="studio-profile">
-      <summary>Скопировать настройки подключения из другого блока</summary>
-      <p>Порт, тег входа и SNI будут заменены в черновике. Серверы и маршруты останутся прежними.</p>
-      <div className="rw-tags">{templates.map(n => <button key={n.id} type="button"
-        onClick={() => change({ inbound: n.inbound, port: n.port, sni: n.sni })}>{n.name}</button>)}</div>
-    </details>}
-    <div className="fb-selection">
-      <div className="fb-pair"><strong>Применяется к нодам</strong><small>Выбрано · {assigned.length}</small></div>
-      {assigned.length ? <div className="rw-tags">{assigned.map((name, i) => <span key={i}>{name}</span>)}</div>
-        : <small>Выберите сервер или введите адрес вручную.</small>}
-      {!!missing.length && <button type="button" className="danger" onClick={() => change({ servers: block.servers.filter(id => !missing.includes(id)) })}>Убрать отсутствующие серверы</button>}
-    </div>
-    <div className="fb-pair">
-      <strong>Привязка к нодам Remnawave</strong>
-      {cards.length > 4 && <input type="search" value={query} aria-label="Поиск серверов" onChange={e => search(e.target.value)} placeholder="Имя или адрес" />}
-    </div>
-    <div className="fb-cards">
-      {visible.map(({ server, node }) => {
-        const active = server ? block.servers.includes(server.id) : block.backend === node.address;
-        const shared = graph.nodes.filter(n => n.id !== block.id && (server ? n.servers?.includes(server.id) : n.backend === node.address));
-        return <button type="button" key={server ? 'ssh-' + server.id : node.uuid} aria-pressed={!!active}
-          onClick={() => toggle(server, node)}>
-          <strong>{node?.name || server?.name || server?.host}</strong>
-          <small>{server?.host || node.address}{server?.readOnly && ' · только чтение'}</small>
-          <small>{server ? 'SSH' : 'Без SSH'}{node && ' · Remnawave ' + (node.disabled ? 'отключена' : node.connected ? 'онлайн' : 'офлайн')}</small>
-          {!!shared.length && <span title={shared.map(n => n.name).join(', ')}>общая</span>}
-        </button>;
-      })}
-    </div>
-    {!visible.length && <p>{cards.length ? 'Совпадений нет.' : 'Добавьте сервер в разделе «Серверы» или укажите адрес ниже.'}</p>}
-    {!block.servers.length && input('backend', 'Адрес ноды без SSH · домен или IPv4', 'node.example.org')}
-    {cards.some(c => !c.server) && <small>Ноду без SSH можно выбрать только отдельно. Она заменит текущий выбор.</small>}
-  </>;
-}
-
 export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const id = useId();
   const { ask } = useDialogs();
@@ -124,7 +69,6 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
     open(null);
   };
   const json = { drafts, setDrafts, setSaving, saved };
-  const [query, search] = useState('');
   const tabs = blockTabs(node.kind);
   const box = graph.nodes.find(n => n.id === node.parent);
   const host = servers.find(s => s.id === box?.serverId)?.host;
@@ -136,27 +80,27 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   }
   const edit = graph.nodes.some(n => n.id === node.id);
   const change = patch => {
-    if ('servers' in patch || 'inbound' in patch || 'backend' in patch) select('');
     report('');
     set({ ...node, ...patch });
   };
   const result = inspectBlock(graph, node, servers, ready);
   const { issues } = result;
-  const refs = ready ? blockBindings(ready, node, servers) : [];
+  const isNode = node.kind === 'remna';
+  const bound = ready && isNode ? blockBinding(ready, graph, node, servers) : {};
   const input = (key, label, placeholder) => <label>{label}
     <input value={node[key] ?? ''} maxLength={key === 'name' ? 64 : 253}
       placeholder={placeholder} onChange={e => change({ [key]: e.target.value })} /></label>;
   const settings = ready
-    ? <RemoteFields {...{ json, tab, refs, servers, graph, change, open, go, selection, select }} block={node} panel={ready} />
+    ? <RemoteFields {...{ json, tab, bound, servers, graph, change, open, go, selection, select }} block={node} panel={ready} />
     : <div className="fb-selection"><p>{error || panel?.error ||
       (demo ? 'В примере используются вымышленные серверы. Настройки Xray доступны в рабочей схеме.'
         : panel?.connected ? 'Загрузка данных панели…' : 'Для работы с профилями и хостами подключите API-токен в разделе «Remnawave».')}</p></div>;
   const title = kinds[node.kind];
-  const hint = node.servers && tab === 'general' ? 'Выберите вход из профиля или укажите тег и порт вручную.'
-    : node.servers && tab === 'hosts' ? 'Хосты выбранного входа Remnawave.' : hints[tab];
+  const hint = isNode && tab === 'general' ? 'Выберите вход из профиля или укажите тег и порт вручную.'
+    : isNode && tab === 'hosts' ? 'Хосты выбранного входа Remnawave.' : hints[tab];
   const heading = <div className="fb-heading">
     <i><Icon name={node.kind} /></i>
-    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + box.name + (host ? ' · ' + host : '') : node.servers ? 'Настройте сервер и профиль ноды.' : 'Настройте параметры и проверьте связи блока.'}</p></div>
+    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + box.name + (host ? ' · ' + host : '') : 'Настройте параметры и проверьте связи блока.'}</p></div>
   </div>;
   return <Modal wide title={title} heading={heading} close={() => finish(close)}>
     <div className="studio-form fb-editor" inert={saving}>
@@ -172,29 +116,23 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
               <option value="">Выберите ноду</option>
               {candidates.map(n => <option key={n.uuid} value={n.uuid}>{n.name}</option>)}
             </select></label>}
-            {!box && node.servers && <ServerPicker {...{ graph, servers, change, input, query, search }} block={node} panel={ready} />}
-            {node.kind === 'haproxy' && <>
-              {input('address', 'Адрес HAProxy на схеме', 'proxy.example.org')}
-              <p>Чтобы увидеть haproxy.cfg по SSH, разместите HAProxy внутри сервера из реестра.</p>
-            </>}
             {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}
-            {!node.servers && 'tag' in node && <>
+            {!isNode && 'tag' in node && <>
               {input('tag', 'Тег выхода Xray · outboundTag')}
               {ready && settings}
             </>}
           </>}
-          {(tab === 'connection' || (node.servers && tab === 'general')) && <>
-            {node.servers && settings}
+          {(tab === 'connection' || (isNode && tab === 'general')) && <>
+            {isNode && settings}
             <div className="cols">
               {'host' in node ? input('host', 'Публичный адрес', 'edge.example.org') : input('inbound', 'Тег входа Xray · inboundTag')}
               <label>Порт<input type="number" value={node.port || ''} min="1" max="65535" onChange={e => change({ port: Number(e.target.value) })} /></label>
             </div>
-            {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI задаётся отдельно в Remnawave Node.</p>}
+            {'host' in node && <p>Возьмите адрес и порт из подписки на вкладке «Хосты». SNI для HAProxy задаётся на связи.</p>}
           </>}
-          {node.servers && tab === 'general' && <>
-            {!box && input('sni', 'SNI · для HAProxy', 'vpn.example.org')}
-            {(block.tag !== 'transit' || incomingLinks(graph, node).some(e => graph.nodes.find(n => n.id === e.source)?.servers)) &&
+          {isNode && tab === 'general' && <>
+            {(block.tag !== 'transit' || incomingLinks(graph, node).some(e => graph.nodes.find(n => n.id === e.source)?.kind === 'remna')) &&
               input('tag', 'Тег выхода на предыдущей ноде · outboundTag')}
           </>}
           {(tab === 'config' || tab === 'hosts') && settings}

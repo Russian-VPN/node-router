@@ -1,3 +1,6 @@
+import { hostsForProxy } from './flow-remnawave.js';
+import { HostFields } from './flow-remnawave-fields.jsx';
+import { RemoteEditor, useFlowPanel } from './remnawave.jsx';
 import { useEffect, useState } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { kinds } from '../shared/flow.js';
@@ -87,6 +90,9 @@ function ServerConfig({ serverId, configs, haproxy }) {
 export function ServerDialog({ block, graph, servers, update, close, demo, configs }) {
   const { ask } = useDialogs();
   const [value, set] = useState(block);
+  const { panel, accept, error } = useFlowPanel();
+  const [remote, open] = useState(null);
+  const [selection, select] = useState('');
   const box = value.kind === 'server';
   const edit = graph.nodes.find(n => n.id === block.id);
   const available = servers.filter(s => !graph.nodes.some(n => n.serverId === s.id && n.id !== block.id));
@@ -131,6 +137,10 @@ export function ServerDialog({ block, graph, servers, update, close, demo, confi
           onChange={e => set({ ...value, port: Number(e.target.value) })} /></label>
       </div>}
       {conflict && <p className="fb-warn">Этот порт также указан у «{conflict.name}».</p>}
+      {haproxy && panel?.syncedAt && !error && !panel.error && <details className="studio-profile">
+        <summary>Хосты Remnawave</summary>
+        <HostFields {...{ panel, block, selection, select, open }} hosts={hostsForProxy(panel, graph, block, servers)} />
+      </details>}
       {viewer && (demo || !server || server.legacy
         ? <small>{demo ? 'В примере нет доступа к файлам сервера.' : 'Для просмотра конфигурации нужен сервер с SSH-подключением в реестре.'}</small>
         : <ServerConfig haproxy={haproxy} configs={configs[viewer]} key={viewer + server.id} serverId={server.id} />)}
@@ -143,5 +153,6 @@ export function ServerDialog({ block, graph, servers, update, close, demo, confi
         <button type="button" onClick={close}>Отмена</button><button className="primary">Готово</button>
       </div>
     </Form>
+    <RemoteEditor modal={remote} close={() => open(null)} saved={value => { accept(value); open(null); }} />
   </Modal>;
 }
