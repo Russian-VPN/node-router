@@ -12,7 +12,7 @@ import '@xyflow/react/dist/style.css';
 import './flow.css';
 import { canConnect, front, kinds, newBlock, parseGraph, planRouting, router } from '../shared/flow.js';
 import { Action, api, enc, useDialogs } from './ui.jsx';
-import { removalMessage, removeBlock, paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
+import { paletteKinds, withCurrentNames, arrange, link, sampleGraph, sampleServers, saveFile } from './flow-data.js';
 import { BlockDialog } from './flow-block-dialog.jsx';
 import { EdgeDialog, PlanDialog } from './flow-dialogs.jsx';
 import { Icon } from './flow-icons.jsx';
@@ -40,8 +40,6 @@ function StudioNode({ data }) {
       <i><Icon name={node.kind} /></i><span><strong>{status && <b className={'dns-dot ' + status[0]} aria-label={status[1]}>● </b>}{node.name}</strong><small>{note}</small>
         {data.address && <RemoteStatus address={data.address} tag={node.inbound} remnaId={node.remnaId} />}</span>
     </button>
-    {node.parent && <Action className="nodrag service-remove" title="Убрать со схемы"
-      aria-label={'Убрать со схемы ' + node.name} onClick={data.remove}><Icon name="trash" /></Action>}
     {!['internet','block'].includes(node.kind) && <Handle type="source" position={Position.Right} />}
   </div>;
 }
@@ -67,7 +65,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
     observer.observe(canvas.current);
     return () => observer.disconnect();
   }, []);
-  const { ask, notify } = useDialogs();
+  const { notify } = useDialogs();
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const connections = useMemo(() => visibleConnections(graph), [graph]);
   const get = id => graph.nodes.find(n => n.id === id);
@@ -106,10 +104,7 @@ function StudioCanvas({ raised, raise, dns, graph, servers, update, open, demo, 
         ...(parent && { parentId: parent.id, zIndex: raised === parent.id ? 1102 : 1, draggable: true, extent: serviceExtent(parent, siblings),
           hidden: parent.collapsed, selectable: false }),
         data: { node, note, address, conflict: siblings?.some(n => n.id !== node.id && n.port === node.port),
-          records: dns[node.domain], edit: () => open({ block: node }),
-          remove: async () => {
-            if (await ask(removalMessage(graph, node), 'Убрать приложение')) update(removeBlock(graph, node.id));
-          } } };
+          records: dns[node.domain], edit: () => open({ block: node }) } };
     }));
   }, [graph, servers, dns, raised, connections]);
   useEffect(() => {

@@ -103,7 +103,7 @@ export function ServerDialog({ block, graph, servers, update, close, demo, confi
           <Action className="danger" onClick={async () => {
             if (await ask('Удалить со схемы сервер, все его сервисы и связи? Запись в реестре останется.'))
               update(removeServer(graph, block.id));
-          }}>Убрать со схемы</Action>
+          }}>Удалить</Action>
           <button type="button" onClick={close}>Готово</button>
         </div>
       </div>

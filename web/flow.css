@@ -34,11 +34,8 @@
 .studio-node button:hover,.studio .selected .studio-node button { border-color:var(--tint); box-shadow:0 0 20px color-mix(in srgb,var(--tint) 15%,transparent); transform:none }
 .studio-node button i,.studio-internet i { background:color-mix(in srgb,var(--tint) 11%,transparent); color:var(--tint); border-radius:10px; padding:7px; display:flex }
 .studio-node .icon { width:21px; height:21px }
-.studio-node button.service-edit { gap:6px; padding:10px 46px 10px 13px; cursor:grab }
+.studio-node button.service-edit { gap:6px; padding:10px 13px; cursor:grab }
 .studio-node .service-edit i { padding:4px }
-.studio-node button.service-remove { position:absolute; right:13px; top:20px; width:32px; height:34px; min-height:0; padding:0; border:none; border-radius:8px; display:grid; place-items:center; background:none; color:#a4b5c9; box-shadow:none; cursor:pointer }
-.studio-node .service-remove .icon { width:17px; height:17px; stroke-width:1.7 }
-.studio-node button.service-remove:is(:hover,:focus-visible) { color:#ff9a9a; background:#ff68681a; box-shadow:none }
 .studio-node span { min-width:0; line-height:1.5 }
 .studio-node strong,.studio-node small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block }
 .studio-node strong { font-size:14px; font-weight:650 }
