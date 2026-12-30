@@ -48,22 +48,29 @@ function Tabs({ tabs, tab, go, issues, id }) {
   </div>;
 }
 
-function NodePicker({ panel, host, selected, bound, change }) {
+function NodePicker({ panel, host, block, bound, change }) {
   if (!host) return <small className="fb-warn">Сервер отсутствует в разделе «Серверы».</small>;
   if (!panel.nodes.length) return <small>В подключённой панели Remnawave нет доступных нод.</small>;
+  const { remnaId: selected, remnaAddress } = block;
+  const address = remnaAddress || host;
   const automatic = !selected && bound;
   const label = node => node.name + ' · ' + node.address;
   return <>
+    <label>IP или домен ноды
+      <input value={remnaAddress || ''} placeholder={selected ? 'Нода выбрана вручную' : 'Автоматически · ' + host}
+        maxLength={253} autoCapitalize="none" spellCheck={false}
+        onChange={e => change({ remnaAddress: e.target.value.trim(), remnaId: '' })} />
+    </label>
     <label>Нода Remnawave
-      <select value={selected || ''} onChange={e => change({ remnaId: e.target.value })}>
+      <select value={selected || ''} onChange={e => change({ remnaId: e.target.value, remnaAddress: '' })}>
         <option value="">Автоматически по адресу{automatic && ' · ' + label(automatic)}</option>
         {selected && !bound && <option value={selected} disabled>Нода недоступна</option>}
         {panel.nodes.map(n => <option key={n.uuid} value={n.uuid}>{label(n)}</option>)}
       </select>
     </label>
     {!bound && <small className="fb-warn">{selected ? 'Сохранённая нода недоступна.'
-      : panel.nodes.some(n => matches(n, host)) ? 'Этому адресу соответствуют несколько нод.'
-      : 'В Remnawave нет ноды с адресом ' + host + '.'} Выберите ноду вручную.</small>}
+      : panel.nodes.some(n => matches(n, address)) ? 'Этому адресу соответствуют несколько нод.'
+      : 'В Remnawave нет ноды с адресом ' + address + '.'} Выберите ноду вручную.</small>}
     {bound && !matches(bound, host) && <small className="fb-warn">
       Адрес ноды отличается от адреса VPS ({host}). Проверьте выбор перед изменением профиля.
     </small>}
@@ -135,7 +142,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
             {input('name', 'Название')}
-            {isNode && ready && <NodePicker panel={ready} host={host} selected={node.remnaId} bound={bound.node} change={change} />}
+            {isNode && ready && <NodePicker panel={ready} host={host} block={node} bound={bound.node} change={change} />}
             {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}
             {!isNode && 'tag' in node && <>

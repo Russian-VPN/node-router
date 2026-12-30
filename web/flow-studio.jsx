@@ -36,7 +36,7 @@ function StudioNode({ data }) {
     {node.parent && <span className={'service-port' + (data.conflict ? ' bad' : '')}>:{node.port}</span>}
     <button type="button" className={node.parent ? "service-edit" : undefined} onClick={edit}>
       <i><Icon name={node.kind} /></i><span><strong>{node.name}</strong><small>{note}</small>
-        {data.address && <RemoteStatus address={data.address} tag={node.inbound} remnaId={node.remnaId} />}</span>
+        {data.address && <RemoteStatus address={node.remnaAddress || data.address} tag={node.inbound} remnaId={node.remnaId} />}</span>
     </button>
     {node.kind !== 'block' && <Handle type="source" position={Position.Right} />}
   </div>;
