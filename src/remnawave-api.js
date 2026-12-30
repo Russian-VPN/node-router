@@ -163,21 +163,32 @@ function hostPatch(current, input) {
   return Object.fromEntries(changes.map(([k, v]) => [k, v === '' ? null : v]));
 }
 
-// Only resolve names already registered for SSH. DNS is a display hint and
-// must never change the SSH target, a HAProxy route or a remote object ID.
+// DNS supplies matching hints only. Keep SSH targets and panel addresses intact.
+// Return all candidates for a shared IP so Flow Studio can ask the user to choose.
 export async function matchRegistryDomains(nodes, servers, resolve = resolveHost) {
-  const domains = [...new Set(servers.map(s => s.host.toLowerCase()).filter(host => DOMAIN.test(host)))];
-  const aliases = new Map();
-  await Promise.all(domains.map(async host => {
-    const addresses = await resolve(host);
-    if (addresses.size !== 1) return;
-    const matches = nodes.filter(n => [n.address, ...n.ips].some(ip => addresses.has(ip)));
-    if (matches.length !== 1 || nodes.some(n => n.address.toLowerCase() === host)) return;
-    const id = matches[0].uuid;
-    if (!aliases.has(id)) aliases.set(id, []);
-    aliases.get(id).push(host);
+  if (!servers.length || !nodes.length) return nodes.map(n => ({ ...n, aliases: [] }));
+  const hosts = new Set(servers.map(s => s.host.toLowerCase()));
+  const names = new Set(nodes.map(n => n.address.toLowerCase()));
+  const domains = new Set([...hosts, ...names].filter(host => DOMAIN.test(host)));
+  const resolved = new Map();
+  await Promise.all([...domains].map(async domain => {
+    const addresses = await resolve(domain);
+    if (addresses.size === 1) resolved.set(domain, [...addresses][0]);
   }));
-  return nodes.map(n => ({ ...n, aliases: (aliases.get(n.uuid) || []).sort() }));
+
+  const byIp = new Map();
+  for (const host of hosts) {
+    if (names.has(host) && DOMAIN.test(host)) continue;
+    const ip = resolved.get(host) || host;
+    if (!byIp.has(ip)) byIp.set(ip, []);
+    byIp.get(ip).push(host);
+  }
+  return nodes.map(node => {
+    const address = node.address.toLowerCase();
+    const ips = new Set([resolved.get(address) || address, ...node.ips]);
+    const aliases = [...ips].flatMap(ip => byIp.get(ip) || []).filter(host => host !== address && !node.ips.includes(host));
+    return { ...node, aliases: aliases.sort() };
+  });
 }
 
 // A single Node Router instance owns the local connection. Only summaries live
