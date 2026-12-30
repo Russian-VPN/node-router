@@ -1,3 +1,4 @@
+import { migrate } from './migrations/index.js';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -101,3 +102,5 @@ const check = config.get('encryption');
 if (check) {
   if (box.open(check.value) !== 'panel') throw new Error('Invalid encryption key');
 } else config.set('encryption', { value: box.seal('panel') });
+
+await migrate(db);

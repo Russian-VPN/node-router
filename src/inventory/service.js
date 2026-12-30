@@ -1,3 +1,5 @@
+import { readNginxConfig } from './nginx.js';
+import { readHaproxyConfig } from './haproxy.js';
 import { sample } from './resources.js';
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, openSync, closeSync } from 'node:fs';
@@ -195,6 +197,8 @@ export class Inventory {
     if (!row) throw new Problem('Подключение не найдено');
     if (op === 'refresh') await this.refresh(row);
     else if (op === 'metrics') return this.metrics(row);
+    else if (op === 'haproxy_config') return readHaproxyConfig(this.connection(row));
+    else if (op === 'nginx_config') return readNginxConfig(this.connection(row));
     else {
       if (row.protected || this.busy.has(id)) throw new Problem('Сервер панели защищён или выполняется операция');
       if (op === 'edit') this.db.prepare('UPDATE servers SET metadata=? WHERE id=?').run(JSON.stringify(metadata(data)), id);

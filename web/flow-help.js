@@ -1,0 +1,65 @@
+import { useEffect, useRef } from 'react';
+
+export const blockHelp = {
+  server: 'Выберите VPS из реестра. Перетащите внутрь программы, которые на нём работают.',
+  web: 'Nginx или Caddy. Показывает порт веб-сервера на схеме.',
+  remna: 'Выберите вход Xray. Нода может принимать подключения от клиента, HAProxy или другой ноды и передавать трафик дальше.',
+  haproxy: 'Направляет клиентов на разные ноды Remnawave по имени домена (SNI). Соедините с сервером и укажите SNI клиента. Порт задаётся в Remnawave Node.',
+  cdn: 'Поставьте между клиентом и нодой Remnawave, если клиенты подключаются через CDN. Саму CDN настройте у провайдера.',
+  block: 'Отклоняет выбранный трафик. Соедините с нодой, задайте условие и выберите тег блокировки из её профиля Xray.',
+};
+
+export function usePaletteHelp() {
+  const root = useRef(null);
+  useEffect(() => {
+    const palette = root.current;
+    const tip = document.createElement('div');
+    tip.className = 'flow-help';
+    tip.id = 'flow-help';
+    tip.role = 'tooltip';
+    tip.popover = 'manual';
+    let current, timer, described, prior;
+    function hide() {
+      clearTimeout(timer);
+      tip.remove();
+      if (described) {
+        if (prior) described.setAttribute('aria-describedby', prior);
+        else described.removeAttribute('aria-describedby');
+      }
+      current = described = null;
+    }
+    function show(event) {
+      const target = event.target.closest('[data-help]');
+      if (!target || target === current || event.buttons || event.pointerType === 'touch') return;
+      hide();
+      current = target;
+      timer = setTimeout(() => {
+        if (!target.getClientRects().length) return hide();
+        tip.textContent = target.dataset.help;
+        document.body.append(tip);
+        tip.showPopover?.();
+        described = target;
+        prior = described.getAttribute('aria-describedby') || '';
+        described.setAttribute('aria-describedby', (prior + ' ' + tip.id).trim());
+        const r = target.getBoundingClientRect();
+        const { width, height } = tip.getBoundingClientRect();
+        const top = r.bottom + height + 20 <= innerHeight ? r.bottom + 10 : r.top - height - 10;
+        tip.style.top = Math.max(8, top) + 'px';
+        tip.style.left = Math.max(8, Math.min(innerWidth - width - 8, r.left + (r.width - width) / 2)) + 'px';
+      }, event.type === 'focusin' ? 100 : 350);
+    }
+    function leave(event) {
+      if (current && !current.contains(event.relatedTarget)) hide();
+    }
+    const events = { pointerover: show, focusin: show, pointerout: leave, focusout: leave,
+      pointerdown: hide, keydown: hide, scroll: hide, wheel: hide, dragstart: hide };
+    for (const [type, fn] of Object.entries(events)) palette.addEventListener(type, fn, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      hide();
+      for (const [type, fn] of Object.entries(events)) palette.removeEventListener(type, fn, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, []);
+  return root;
+}

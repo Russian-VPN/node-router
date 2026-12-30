@@ -40,7 +40,7 @@ export function nodeSettings(input = {}) {
     title: shortText(input.title, 'Welcome'), description: shortText(input.description, 'Our website is available.', 500) };
 }
 export function routes() { return config.get('cdn-routes') || { revision: 0, routes: [] }; }
-export function saveRoutes(input, expectedRevision) {
+export function validateRoutes(input, expectedRevision) {
   if (!Array.isArray(input) || input.length > 200) throw new ApiError(400, 'Допускается не более 200 маршрутов');
   const current = routes();
   if (expectedRevision !== current.revision) throw new ApiError(409, 'Маршруты уже изменились. Загрузите актуальный список перед сохранением.');
@@ -57,7 +57,10 @@ export function saveRoutes(input, expectedRevision) {
     if (isIP(target) === 6) throw new ApiError(400, 'Для backend используйте IPv4 или домен');
     return { sni, target, port: port(row.port ?? 443) };
   });
-  const next = { revision: current.revision + 1, routes: result };
+  return { revision: current.revision + 1, routes: result };
+}
+export function saveRoutes(input, expectedRevision) {
+  const next = validateRoutes(input, expectedRevision);
   config.set('cdn-routes', next);
   return next;
 }

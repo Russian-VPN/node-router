@@ -1,0 +1,35 @@
+.vps-box { width:100%; height:100%; position:relative; border:1px solid #50718f; border-radius:18px; background:#142336; color:#e6edff }
+.selected .vps-box { border-color:#9ec8ef }
+.vps-head { display:flex; align-items:center; height:76px; padding-right:12px }
+.vps-head .icon { color:#91c7ff; width:25px; height:25px; flex:none }
+.studio .vps-head button { display:flex; align-items:center; background:none; border:none; min-width:0; padding:0; cursor:pointer }
+.studio .vps-head .vps-toggle { flex:1; height:100%; gap:10px; padding:0 6px 0 16px; text-align:left }
+.vps-toggle span { display:grid; gap:4px; min-width:0; flex:1 }
+.vps-head small,.vps-head strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.vps-head small { color:#9bb6ce }
+.studio .vps-head .vps-settings,.vps-toggle b { display:grid; place-content:center; flex:none; width:32px; height:32px; border-radius:9px; color:#bddbfb; font-size:19px }
+.vps-toggle b { background:#253d54 }
+.studio .vps-head .vps-settings:hover,.vps-toggle:hover b { background:#355776 }
+.studio .vps-add { position:absolute; bottom:10px; left:15px; width:calc(100% - 30px); background:#192e43; color:#b9d6f2; border:1px dashed #425f7b }
+.vps-box:not(:hover) .vps-unused-input:not(.connectingto) { opacity:0 }
+.vps-box .react-flow__handle { z-index:3; width:16px; height:16px; background:#91c7ff; border:3px solid #142336 }
+.studio-node .service-port { position:absolute; z-index:1; top:-11px; left:14px; color:var(--tint); background:#101c2a; border:1px solid #39506a; border-radius:6px; padding:2px 7px; font:12px/1.3 monospace; pointer-events:none }
+.studio-node .service-port.bad { color:#ff9a9a; border-color:#aa4c57 }
+.vps-box:has(.vps-add)::before { content:""; position:absolute; inset:75px 12px 56px; border-radius:12px; background:radial-gradient(#334961 1px,transparent 1px) 0 0/16px 16px,#101c2a; pointer-events:none }
+.studio .react-flow__node-server { border:none; padding:0; background:none }
+.vps-box.vps-raised { box-shadow:0 14px 32px #050c1970; border-color:#91c7ff }
+
+.ha-form,.ha-config { grid-template-columns:minmax(0,1fr) }
+.ha-form .react-fieldset { gap:12px; grid-template-columns:minmax(0,1fr) }
+.ha-config { display:grid; gap:9px; overflow-wrap:anywhere }
+.ha-config .row button { min-height:30px; padding:5px 10px }
+.ha-file { display:flex; align-items:center; justify-content:space-between; gap:6px 16px; flex-wrap:wrap }
+.ha-file code { color:#c5d9f5; font-size:12px }
+.ha-file small { color:#9cb0c8 }
+.ha-config pre { max-height:clamp(185px,calc(100dvh - 455px),530px); white-space:pre; tab-size:4; font-size:13px; line-height:1.6; overscroll-behavior:contain; user-select:text }
+.ha-config pre:focus-visible { outline:2px solid var(--accent) }
+.ha-config pre strong { color:#9dccff; font-weight:650 }
+@media (max-width:640px) {
+  .ha-config pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:clamp(160px,calc(100dvh - 565px),420px) }
+  .ha-form .cols { gap:9px }
+}

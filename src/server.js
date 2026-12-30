@@ -11,10 +11,11 @@ import { accountById, acquire, checkDeployment, deploymentById, deploymentView, 
 import { auth, authenticationRoutes, equal, origin, session } from './auth.js';
 import { connect, ollamaChannel } from './remote.js';
 import * as remna from './remna.js';
+import { remnawaveRoutes } from './remnawave-api.js';
 import { diagnose, applyDiagnosticFix } from './diagnostics.js';
 import { healthSettings, saveHealthSettings, startHealthWorker } from './health.js';
 
-import { inventoryRoutes, startInventory, installationInput } from './inventory.js';
+import { inventoryRoutes, listServers, startInventory, installationInput } from './inventory.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -35,6 +36,7 @@ authenticationRoutes(app);
 const api = express.Router();
 app.use('/api', auth, api);
 inventoryRoutes(api);
+const startRemnawaveSync = remnawaveRoutes(api, listServers);
 
 function text(value, label, limit) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length > limit) throw new ApiError(400, `Проверьте поле «${label}»`);
@@ -472,6 +474,9 @@ app.get(['/', '/index.html', '/login'], (req, res) => {
 app.get('/map-globe.js', auth, (_req, res) => {
   res.set('Cache-Control', 'no-cache').sendFile(fileURLToPath(new URL('../private/assets/map-globe.js', import.meta.url)));
 });
+app.get('/panel.css', auth, (_req, res) => {
+  res.set('Cache-Control', 'no-cache').sendFile(fileURLToPath(new URL('../private/assets/panel.css', import.meta.url)));
+});
 app.get('/panel.js', auth, (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(fileURLToPath(new URL('../private/assets/panel.js', import.meta.url)));
@@ -495,6 +500,7 @@ const server = app.listen(Number(process.env.PORT || 3001), process.env.BIND_HOS
   startWorker();
   startCdnWorker();
   remna.startWorker();
+  startRemnawaveSync();
   startHealthWorker();
 });
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
