@@ -285,7 +285,7 @@ export function FlowProfile({ panel, plan, route, revision, accept }) {
   const chosen = selection ? candidates.find(p => p.uuid === selection) : bound;
   const conflict = chosen && plan.profiles.some(other => other !== route &&
     other.routing.rules[0].inboundTag[0] === tag && pretty(other.routing) !== pretty(route.routing) &&
-    panel.nodes.some(n => n.profileId === chosen.uuid && matches(n, other.host)));
+    panel.nodes.some(n => n.profileId === chosen.uuid && matches(n, other.host, other.remnaId)));
   return <div className="stack rw-flow">
     <strong>Remnawave · {panel.url}</strong>
     {active ? <p>Активный вход · {node.name} / {bound.name}</p>

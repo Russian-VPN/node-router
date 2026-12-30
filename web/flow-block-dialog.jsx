@@ -48,6 +48,28 @@ function Tabs({ tabs, tab, go, issues, id }) {
   </div>;
 }
 
+function NodePicker({ panel, host, selected, bound, change }) {
+  if (!host) return <small className="fb-warn">Сервер отсутствует в разделе «Серверы».</small>;
+  if (!panel.nodes.length) return <small>В подключённой панели Remnawave нет доступных нод.</small>;
+  const automatic = !selected && bound;
+  const label = node => node.name + ' · ' + node.address;
+  return <>
+    <label>Нода Remnawave
+      <select value={selected || ''} onChange={e => change({ remnaId: e.target.value })}>
+        <option value="">Автоматически по адресу{automatic && ' · ' + label(automatic)}</option>
+        {selected && !bound && <option value={selected} disabled>Нода недоступна</option>}
+        {panel.nodes.map(n => <option key={n.uuid} value={n.uuid}>{label(n)}</option>)}
+      </select>
+    </label>
+    {!bound && <small className="fb-warn">{selected ? 'Сохранённая нода недоступна.'
+      : panel.nodes.some(n => matches(n, host)) ? 'Этому адресу соответствуют несколько нод.'
+      : 'В Remnawave нет ноды с адресом ' + host + '.'} Выберите ноду вручную.</small>}
+    {bound && !matches(bound, host) && <small className="fb-warn">
+      Адрес ноды отличается от адреса VPS ({host}). Проверьте выбор перед изменением профиля.
+    </small>}
+  </>;
+}
+
 export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const id = useId();
   const { ask } = useDialogs();
@@ -71,8 +93,8 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const json = { drafts, setDrafts, setSaving, saved };
   const tabs = blockTabs(node.kind);
   const box = graph.nodes.find(n => n.id === node.parent);
-  const host = servers.find(s => s.id === box?.serverId)?.host;
-  const candidates = host ? ready?.nodes.filter(n => matches(n, host)) || [] : [];
+  const server = servers.find(s => s.id === box?.serverId);
+  const host = server?.host;
   const [tab, setTab] = useState(tabs[0]);
   function go(next) {
     report('');
@@ -98,9 +120,10 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
   const title = kinds[node.kind];
   const hint = isNode && tab === 'general' ? 'Выберите вход из профиля или укажите тег и порт вручную.'
     : isNode && tab === 'hosts' ? 'Хосты выбранного входа Remnawave.' : hints[tab];
+  const serverLabel = server?.name && server.name !== host ? server.name + ' · ' + host : host || 'Нет в реестре';
   const heading = <div className="fb-heading">
     <i><Icon name={node.kind} /></i>
-    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + box.name + (host ? ' · ' + host : '') : 'Настройте параметры и проверьте связи блока.'}</p></div>
+    <div><h2>{title}</h2><p>{box ? 'Сервер · ' + serverLabel : 'Настройте параметры и проверьте связи блока.'}</p></div>
   </div>;
   return <Modal wide title={title} heading={heading} close={() => finish(close)}>
     <div className="studio-form fb-editor" inert={saving}>
@@ -112,10 +135,7 @@ export function BlockDialog({ graph, block, servers, close, update, demo }) {
           {issues.filter(i => i.tab === tab).map((issue, i) => <p key={i} className={issue.blocking ? 'bad' : 'fb-warn'}>{issue.message}</p>)}
           {tab === tabs[0] && <>
             {input('name', 'Название')}
-            {box && candidates.length > 1 && <label>Нода Remnawave<select value={node.remnaId || ''} onChange={e => change({ remnaId: e.target.value })}>
-              <option value="">Выберите ноду</option>
-              {candidates.map(n => <option key={n.uuid} value={n.uuid}>{n.name}</option>)}
-            </select></label>}
+            {isNode && ready && <NodePicker panel={ready} host={host} selected={node.remnaId} bound={bound.node} change={change} />}
             {node.kind === 'gateway' && <p>Начало схемы. Сервер выбирается в приложении клиента.</p>}
             {'host' in node && <button type="button" onClick={() => go('connection')}>Публичный адрес и порт · {node.host || 'Указать адрес'}:{node.port || '—'}</button>}
             {!isNode && 'tag' in node && <>

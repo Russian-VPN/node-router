@@ -1,13 +1,13 @@
 import { listenersByPort } from '../shared/flow-servers.js';
 
-// Resolve only unambiguous inventory bindings. A shared profile or the name
-// of a block alone never identifies a server or authorizes a panel change.
-export function matches(node, host) {
+// A saved choice is authoritative. Never silently switch nodes if it disappears.
+export function matches(node, host, remnaId) {
+  if (remnaId) return node.uuid === remnaId;
   return [node.address, ...node.ips, ...(node.aliases || [])].some(value => value.toLowerCase() === host?.toLowerCase());
 }
 
 export function binding(panel, host, tag, remnaId) {
-  const found = panel.nodes.filter(n => matches(n, host) && (!remnaId || n.uuid === remnaId));
+  const found = panel.nodes.filter(n => matches(n, host, remnaId));
   if (found.length !== 1) return {};
   const node = found[0];
   const profile = panel.profiles.find(p => p.uuid === node.profileId);
