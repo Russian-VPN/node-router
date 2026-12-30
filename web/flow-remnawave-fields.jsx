@@ -95,8 +95,7 @@ export function RemoteFields({ tab, panel, bound, block, servers, graph, change,
     </>;
   }
   const { node, profile, inbounds, inbound } = bound;
-  if (!node) return tab === 'general' ? null :
-    <button type="button" onClick={() => go('general')}>Перейти к привязке ноды на вкладке «Основное»</button>;
+  if (!node) return <small>Не удалось определить ноду Remnawave. Проверьте привязку сервера на вкладке «Основное».</small>;
   if (tab === 'general') {
     const apply = i => change({ inbound: i.tag, port: i.port || block.port });
     return <div className="rw-block" key={node.uuid}>

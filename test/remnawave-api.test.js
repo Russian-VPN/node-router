@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { binding } from '../web/flow-remnawave.js';
 import { after, beforeEach, test } from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -232,7 +233,7 @@ test('a read-only token cannot publish and upstream details are not reflected', 
   assert.equal((await api.sync(id)).hosts[0].port, host.port);
 });
 
-test('match SSH domains only when a single address identifies one Remnawave node', async () => {
+test('match single-IP SSH domains and keep shared IPs ambiguous', async () => {
   const nodes = [
     { uuid: 'a', address: '192.0.2.10', ips: ['192.0.2.30'] },
     { uuid: 'b', address: '192.0.2.20', ips: ['192.0.2.30'] },
@@ -246,8 +247,25 @@ test('match SSH domains only when a single address identifies one Remnawave node
     return new Set(answers[host]);
   });
   assert.deepEqual(seen, Object.keys(answers));
-  assert.deepEqual(result.map(n => n.aliases), [['vpn.example'], []]);
+  assert.deepEqual(result.map(n => n.aliases), [['shared.example', 'vpn.example'], ['shared.example']]);
   assert.equal(nodes[0].aliases, undefined);
   assert.equal(servers[0].host, 'VPN.EXAMPLE');
   assert.deepEqual((await matchRegistryDomains(nodes, servers, async () => new Set())).map(n => n.aliases), [[], []]);
+});
+
+test('Remnawave domains match VPS IPs without changing either address or guessing between nodes', async () => {
+  const ip = '192.0.2.18';
+  const servers = [{ host: ip }];
+  const node = { uuid: 'a', address: 'NODE.example', ips: [] };
+  const resolve = async () => new Set([ip]);
+  const nodes = await matchRegistryDomains([node], servers, resolve);
+  const panel = { nodes, profiles: [] };
+  assert.equal(binding(panel, ip).node.address, node.address);
+  assert.equal(servers[0].host, ip);
+  assert.deepEqual((await matchRegistryDomains([node], servers, async () => new Set()))[0].aliases, []);
+  assert.deepEqual((await matchRegistryDomains([node], servers, async () => new Set([ip, '192.0.2.19'])))[0].aliases, []);
+
+  panel.nodes = await matchRegistryDomains([node, { ...node, uuid: 'b', address: 'other.example' }], servers, resolve);
+  assert.deepEqual(binding(panel, ip), {});
+  assert.equal(binding(panel, ip, '', 'b').node.uuid, 'b');
 });

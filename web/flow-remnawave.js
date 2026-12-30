@@ -1,17 +1,13 @@
-import { dnsIp, dnsName } from '../shared/flow-dns.js';
 import { listenersByPort } from '../shared/flow-servers.js';
 
-const normalized = value => dnsIp(value) || dnsName(value) || value?.toLowerCase();
-
-// A saved choice is authoritative. Never silently switch nodes if it disappears.
-export function matches(node, host, remnaId) {
-  if (remnaId) return node.uuid === remnaId;
-  const address = normalized(host);
-  return [node.address, ...node.ips, ...(node.aliases || [])].some(value => normalized(value) === address);
+// Resolve only unambiguous inventory bindings. A shared profile or the name
+// of a block alone never identifies a server or authorizes a panel change.
+export function matches(node, host) {
+  return [node.address, ...node.ips, ...(node.aliases || [])].some(value => value.toLowerCase() === host?.toLowerCase());
 }
 
 export function binding(panel, host, tag, remnaId) {
-  const found = panel.nodes.filter(n => matches(n, host, remnaId));
+  const found = panel.nodes.filter(n => matches(n, host) && (!remnaId || n.uuid === remnaId));
   if (found.length !== 1) return {};
   const node = found[0];
   const profile = panel.profiles.find(p => p.uuid === node.profileId);
@@ -23,7 +19,7 @@ export function binding(panel, host, tag, remnaId) {
 export function blockBinding(panel, graph, block, servers) {
   const box = graph.nodes.find(n => n.id === block.parent);
   const host = servers.find(s => s.id === box?.serverId)?.host;
-  return host ? binding(panel, block.remnaAddress || host, block.inbound, block.remnaId) : {};
+  return host ? binding(panel, host, block.inbound, block.remnaId) : {};
 }
 
 export function hostsFor(panel, profile, inbound) {

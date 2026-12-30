@@ -61,9 +61,6 @@ function parseNode(n) {
     if (router(n.kind) && n.remnaId) {
       check(validTag(n.remnaId), 'Проверьте ноду Remnawave');
       node.remnaId = n.remnaId;
-    } else if (router(n.kind) && n.remnaAddress) {
-      node.remnaAddress = dnsIp(n.remnaAddress) || dnsName(n.remnaAddress);
-      check(node.remnaAddress, 'Укажите IP или домен ноды Remnawave без порта и протокола');
     }
   }
   if ('host' in node) {
@@ -230,8 +227,7 @@ export function planRouting(draft, servers, proxies = []) {
       const binding = server.host.toLowerCase() + '/' + n.inbound;
       if (assigned.has(binding)) issue('вход ' + n.inbound + ' уже занят на ' + server.host);
       assigned.add(binding);
-      profiles.push({ id: n.id, ...(n.remnaId && { remnaId: n.remnaId }),
-        ...(n.remnaAddress && { remnaAddress: n.remnaAddress }), name: n.name, server: server.name || server.host,
+      profiles.push({ id: n.id, ...(n.remnaId && { remnaId: n.remnaId }), name: n.name, server: server.name || server.host,
         host: server.host, port: n.port, routing: { rules } });
     }
     // Keep subscription addresses even if a listener is missing. A server
